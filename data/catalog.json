@@ -5,112 +5,112 @@
       "path": "data/matrix.json",
       "schema": "schemas/compatibility-matrix.schema.json",
       "schema_version": 1,
-      "sha256": "060b7ca148f688ac0eb83bbacf2471d33a5dd67f20c34646fc6942e09d483af0"
+      "sha256": "16f452fae1217ccd528b5a7ca794736f39fab5fb96d09b7d8c6cdaf66f19e811"
     },
     {
       "id": "package_history",
       "path": "data/history.json",
       "schema": "schemas/history.schema.json",
       "schema_version": 2,
-      "sha256": "cddcd60a8536640bce3096f37ac7b205edf223aa1a4dce35bc2dfc57cfae2f73"
+      "sha256": "13029b7edcfa0cd97612aeea2701693cb9c90044eb4aeb24bcbff6e1ebc87fde"
     },
     {
       "id": "package_snapshots:nightly-linux",
       "path": "data/therock/snapshots/nightly-linux.json",
       "schema": "schemas/package-snapshot.schema.json",
       "schema_version": 1,
-      "sha256": "954e86054994d4f80258abf127204f870ccd571648f3620f0fdc7df8008af00d"
+      "sha256": "dfaa1f4834afeaa4cc64a30758506a76bad11e96a115f5e1f2be9aedd5edee22"
     },
     {
       "id": "package_snapshots:nightly",
       "path": "data/therock/snapshots/nightly.json",
       "schema": "schemas/package-snapshot.schema.json",
       "schema_version": 1,
-      "sha256": "1236277b38268799fc3e79ae34d9fc3b815a6e61cdb08c1d5064df6f6ffbc68b"
+      "sha256": "760df53423a76e403a464dc491e6a682a7e3baeb5984efbd28828cb85a8efbb9"
     },
     {
       "id": "package_snapshots:stable-linux",
       "path": "data/therock/snapshots/stable-linux.json",
       "schema": "schemas/package-snapshot.schema.json",
       "schema_version": 1,
-      "sha256": "ab305f6fd3ab439d5fea280fbdd21955ae9852bc7fffa21dda958fe763cdcd79"
+      "sha256": "e116502017ebd85aa47b49dc605662ab48dd0f9c9dc5aef866b903f33f243680"
     },
     {
       "id": "package_snapshots:stable",
       "path": "data/therock/snapshots/stable.json",
       "schema": "schemas/package-snapshot.schema.json",
       "schema_version": 1,
-      "sha256": "0c734a74ad51f7c981c18fb12b3a72c3f560abd43415c666646142da1ab4962c"
+      "sha256": "867a201903585160a2f48d28af6a19870f883b9f8ed4bf698358b84cbba6677b"
     },
     {
       "id": "extension_history",
       "path": "data/extension-history.json",
       "schema": "schemas/extension-history.schema.json",
       "schema_version": 1,
-      "sha256": "4ff3039ef84121aec4680059b38b70ab0fc670024df1d08cadc9d8bb85c61bd2"
+      "sha256": "834efd3fad88d14f93f675558cb419d71741f92a76405841e201c5f9ede0e888"
     },
     {
       "id": "extension_catalog",
       "path": "data/extensions/catalog.json",
       "schema": "schemas/extension-catalog.schema.json",
       "schema_version": 1,
-      "sha256": "53af7d07dbdd87baa9bffbd70233a7d5238d74732596a72bbf229e8a426c0cd7"
+      "sha256": "5efe8d71b0cd8c699a2027212b25d45f7b6fef2d4002c48431a3fca3e512978e"
     },
     {
       "id": "extension_artifact_history",
       "path": "data/extensions/history.json",
       "schema": "schemas/extension-catalog.schema.json",
       "schema_version": 1,
-      "sha256": "f214f1cc52eacd6b2aac135c37a8741b92b8532dc54063b5c3049ae623668857"
+      "sha256": "7da28828106d0268d6cb07b7d8b32ad4ab5de3d6cc759aa7902e58ef96bedebd"
     },
     {
       "id": "extension_snapshots:pypi-aiter",
       "path": "data/extensions/snapshots/pypi-aiter.json",
       "schema": "schemas/extension-snapshot.schema.json",
       "schema_version": 1,
-      "sha256": "ac820fb1b25bc3255b62f1788a3cafee38011819982478287ce244a447ab8d94"
+      "sha256": "193f43d2752918a9bb08af6dfad673006ab25d3727a609482339a439d09e3612"
     },
     {
       "id": "extension_snapshots:pypi-bitsandbytes",
       "path": "data/extensions/snapshots/pypi-bitsandbytes.json",
       "schema": "schemas/extension-snapshot.schema.json",
       "schema_version": 1,
-      "sha256": "141c50f0a44701ce377ffec522f861d50c9e48f2ae491fd62f533538c106fa15"
+      "sha256": "1ac237e5305e1494d5607101aa01a8d7882e0de508692acd0d66fbe293992fa8"
     },
     {
       "id": "extension_snapshots:pypi-flash-attn",
       "path": "data/extensions/snapshots/pypi-flash-attn.json",
       "schema": "schemas/extension-snapshot.schema.json",
       "schema_version": 1,
-      "sha256": "e7cdbde5519db4270dd541d5cd75b8047831b916de8d27a812d56d5dc0e40ac6"
+      "sha256": "54c4b39b2580f95601f3adcf56438350ea5068b3517f1b840de94ea12ded7e57"
     },
     {
       "id": "extension_snapshots:pypi-sageattention",
       "path": "data/extensions/snapshots/pypi-sageattention.json",
       "schema": "schemas/extension-snapshot.schema.json",
       "schema_version": 1,
-      "sha256": "0cd9d596f47376e4652bbc520d7c7de0863dfc0315c0a0c3f404a51764c2a95b"
+      "sha256": "95f66bbcf55266e707c532d0a9e88bad6741684f7fc5aba68eea6cb7197fe0ee"
     },
     {
       "id": "extension_snapshots:pypi-triton",
       "path": "data/extensions/snapshots/pypi-triton.json",
       "schema": "schemas/extension-snapshot.schema.json",
       "schema_version": 1,
-      "sha256": "7a7b3b9cad73f6c24c073bbe362fa8ff8af25a98ab5d5a70fbeab472054eb14d"
+      "sha256": "32d799c4a35f2eb6a0bdeb58cfc293f4e2afc43e4add1273688807930be7c08d"
     },
     {
       "id": "extension_status",
       "path": "data/extensions/status.json",
       "schema": "schemas/collection-status.schema.json",
       "schema_version": 1,
-      "sha256": "46b5f04d4e936c52c4cc4f0788bdee4ee54eac5c232c6efbaf94f351aa002493"
+      "sha256": "753d7a4c0cf49eccf9bbf2707b3c89c859c93cd56a1c6639616f76b6b605e3f5"
     },
     {
       "id": "documentation",
       "path": "data/documentation.json",
       "schema": "schemas/documentation-snapshot.schema.json",
       "schema_version": 1,
-      "sha256": "087919369c4c8122cc90f7fe868ae7435e62c7d0d12466bf5ad3f6a13ac19612"
+      "sha256": "41852c7b21aada8fa377fde57fffc72454fb6c3bec13ad9787636b766048c3a1"
     },
     {
       "id": "legacy_windows",
@@ -131,14 +131,14 @@
       "path": "data/version-history.json",
       "schema": "schemas/version-history.schema.json",
       "schema_version": 1,
-      "sha256": "c0b9c8c38931fccc6d154057e43a4287e6593e39eb0706cd2b801bacf2248261"
+      "sha256": "1c6e5e1dd70b23ac8200d95a92b85f4d3ab618a76a90b1a780460b997fa21da2"
     },
     {
       "id": "source_manifest",
       "path": "data/observations/source-manifest.json",
       "schema": "schemas/source-manifest.schema.json",
       "schema_version": 1,
-      "sha256": "f11e156fcbe909d3f41e4134e153baad18348c22c98e4cc02a412846c0a90102"
+      "sha256": "a57fbb83e79c5c2d65cbaa01cd32528c7f560555ab394f6596b4ea2b63c87cd8"
     },
     {
       "id": "collection_status:legacy",
@@ -152,7 +152,7 @@
       "path": "data/therock/status.json",
       "schema": "schemas/collection-status.schema.json",
       "schema_version": 1,
-      "sha256": "a16ac4b54b99a41c417946b62268b306bb9b38ee3c939ceeb9cbc1027796064a"
+      "sha256": "5ad9fc5a0f5272c357c38928cdbae97874aa5de577dc7c44a4dc9d7d2defbc6a"
     },
     {
       "id": "comfyui_profile",
@@ -214,6 +214,6 @@
       "windows"
     ]
   },
-  "generated_at": "2026-12-02T14:16:12Z",
+  "generated_at": "2026-12-03T18:34:53Z",
   "schema_version": 1
 }
