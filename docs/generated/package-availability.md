@@ -7,7 +7,7 @@ A package listed here was observed in an official AMD index. Versions are select
 ## Windows — Stable
 
 - Source: https://stable.repo.amd.com/rocm/pytorch/whl-next/
-- Last observed: `2026-12-08T05:30:03Z`
+- Last observed: `2026-12-09T02:14:22Z`
 
 | GFX target | ROCm device | Torch device | TorchVision device | All device packages available |
 | --- | --- | --- | --- | --- |
@@ -55,7 +55,7 @@ These artifacts are reported separately because they are not complete GFX device
 ## Windows — Nightly
 
 - Source: https://nightly.repo.amd.com/rocm/pytorch/whl-next/
-- Last observed: `2026-12-08T05:30:03Z`
+- Last observed: `2026-12-09T02:14:22Z`
 
 | GFX target | ROCm device | Torch device | TorchVision device | All device packages available |
 | --- | --- | --- | --- | --- |
@@ -109,7 +109,7 @@ These artifacts are reported separately because they are not complete GFX device
 ## Linux — Stable
 
 - Source: https://stable.repo.amd.com/rocm/pytorch/whl-next/
-- Last observed: `2026-12-08T05:30:03Z`
+- Last observed: `2026-12-09T02:14:22Z`
 
 | GFX target | ROCm device | Torch device | TorchVision device | All device packages available |
 | --- | --- | --- | --- | --- |
@@ -157,7 +157,7 @@ These artifacts are reported separately because they are not complete GFX device
 ## Linux — Nightly
 
 - Source: https://nightly.repo.amd.com/rocm/pytorch/whl-next/
-- Last observed: `2026-12-08T05:30:03Z`
+- Last observed: `2026-12-09T02:14:22Z`
 
 | GFX target | ROCm device | Torch device | TorchVision device | All device packages available |
 | --- | --- | --- | --- | --- |
@@ -204,6 +204,6 @@ These artifacts are reported separately because they are not complete GFX device
 | `amd-torch-device-gfx12-0` | `2.17.0a0+rocm10.4.0a20261208` | 5 |
 | `apex` | `1.16.0a0+rocm10.4.0a20261208` | 5 |
 | `torch` | `2.17.0a0+rocm10.4.0a20261208` | 5 |
-| `torchaudio` | `2.11.1+rocm10.4.0a20261207` | 1 |
+| `torchaudio` | `2.11.1+rocm10.4.0a20261208` | 1 |
 | `torchvision` | `0.30.0a0+rocm10.4.0a20261208` | 1 |
 | `triton` | `3.9.0+gitfc8d31a5.rocm10.3.0a20261024` | 4 |

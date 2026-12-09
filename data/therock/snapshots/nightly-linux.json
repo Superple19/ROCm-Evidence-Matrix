@@ -241,7 +241,7 @@
       "gfx": "gfx1250"
     }
   ],
-  "last_observed_at": "2026-12-08T05:30:03Z",
+  "last_observed_at": "2026-12-09T02:14:22Z",
   "packages": {
     "amd-torch-device-gfx1010": [
       {
@@ -2058,11 +2058,11 @@
     "torchaudio": [
       {
         "abi_tag": "none",
-        "filename": "torchaudio-2.11.1+rocm10.4.0a20261207-py3-none-linux_x86_64.whl",
+        "filename": "torchaudio-2.11.1+rocm10.4.0a20261208-py3-none-linux_x86_64.whl",
         "platform_tag": "linux_x86_64",
         "python_tag": "py3",
-        "url": "https://nightly.repo.amd.com/rocm/pytorch/whl-next/torchaudio/torchaudio-2.11.1%2Brocm10.4.0a20261207-py3-none-linux_x86_64.whl",
-        "version": "2.11.1+rocm10.4.0a20261207"
+        "url": "https://nightly.repo.amd.com/rocm/pytorch/whl-next/torchaudio/torchaudio-2.11.1%2Brocm10.4.0a20261208-py3-none-linux_x86_64.whl",
+        "version": "2.11.1+rocm10.4.0a20261208"
       }
     ],
     "torchvision": [
