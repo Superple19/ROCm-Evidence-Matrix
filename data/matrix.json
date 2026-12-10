@@ -1,11 +1,11 @@
 {
-  "generated_at": "2026-12-09T02:14:22Z",
+  "generated_at": "2026-12-10T06:30:04Z",
   "schema_version": 1,
   "sources": {
     "amd-gpu-specifications": {
       "fallback_used": false,
       "id": "amd-gpu-specifications",
-      "observed_at": "2026-12-09T02:14:22Z",
+      "observed_at": "2026-12-10T06:30:04Z",
       "preferred_url": "https://raw.githubusercontent.com/ROCm/ROCm/develop/docs/reference/gpu-specs.rst",
       "url": "https://raw.githubusercontent.com/ROCm/ROCm/develop/docs/reference/gpu-specs.rst"
     },
@@ -15,7 +15,7 @@
       "historical_fallback": "nightly-archive",
       "id": "nightly",
       "layout": "whl-next",
-      "observed_at": "2026-12-09T02:14:22Z",
+      "observed_at": "2026-12-10T06:30:04Z",
       "platform": "windows",
       "retention": "rolling",
       "retention_limit": 120,
@@ -28,7 +28,7 @@
       "historical_fallback": "nightly-archive-linux",
       "id": "nightly-linux",
       "layout": "whl-next",
-      "observed_at": "2026-12-09T02:14:22Z",
+      "observed_at": "2026-12-10T06:30:04Z",
       "platform": "linux",
       "retention": "rolling",
       "retention_limit": 120,
@@ -40,7 +40,7 @@
       "distribution_family": "therock",
       "id": "stable",
       "layout": "whl-next",
-      "observed_at": "2026-12-09T02:14:22Z",
+      "observed_at": "2026-12-10T06:30:04Z",
       "platform": "windows",
       "retention": "forever",
       "stream": "stable",
@@ -51,7 +51,7 @@
       "distribution_family": "therock",
       "id": "stable-linux",
       "layout": "whl-next",
-      "observed_at": "2026-12-09T02:14:22Z",
+      "observed_at": "2026-12-10T06:30:04Z",
       "platform": "linux",
       "retention": "forever",
       "stream": "stable",
@@ -60,28 +60,28 @@
     "pytorch-version-compatibility": {
       "fallback_used": false,
       "id": "pytorch-version-compatibility",
-      "observed_at": "2026-12-09T02:14:22Z",
+      "observed_at": "2026-12-10T06:30:04Z",
       "preferred_url": "https://raw.githubusercontent.com/wiki/pytorch/pytorch/PyTorch-Versions.md",
       "url": "https://raw.githubusercontent.com/wiki/pytorch/pytorch/PyTorch-Versions.md"
     },
     "rocm-compatibility-matrix": {
       "fallback_used": false,
       "id": "rocm-compatibility-matrix",
-      "observed_at": "2026-12-09T02:14:22Z",
+      "observed_at": "2026-12-10T06:30:04Z",
       "preferred_url": "https://rocm.docs.amd.com/en/latest/compatibility/compatibility-matrix.html",
       "url": "https://rocm.docs.amd.com/en/latest/compatibility/compatibility-matrix.html"
     },
     "therock-release-packaging": {
       "fallback_used": false,
       "id": "therock-release-packaging",
-      "observed_at": "2026-12-09T02:14:22Z",
+      "observed_at": "2026-12-10T06:30:04Z",
       "preferred_url": "https://raw.githubusercontent.com/ROCm/TheRock/main/RELEASES.md",
       "url": "https://raw.githubusercontent.com/ROCm/TheRock/main/RELEASES.md"
     },
     "therock-supported-gpus": {
       "fallback_used": false,
       "id": "therock-supported-gpus",
-      "observed_at": "2026-12-09T02:14:22Z",
+      "observed_at": "2026-12-10T06:30:04Z",
       "preferred_url": "https://raw.githubusercontent.com/ROCm/TheRock/main/SUPPORTED_GPUS.md",
       "url": "https://raw.githubusercontent.com/ROCm/TheRock/main/SUPPORTED_GPUS.md"
     }
@@ -95,7 +95,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": null,
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": null
         },
         "stable": {
@@ -114,9 +114,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             },
             "stable": {
               "all_device_packages_available": true,
@@ -135,7 +135,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": null,
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": null
             },
             "stable": {
@@ -194,7 +194,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
         },
         "stable": {
@@ -213,9 +213,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             },
             "stable": {
               "all_device_packages_available": true,
@@ -234,7 +234,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
             },
             "stable": {
@@ -325,7 +325,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
         },
         "stable": {
@@ -344,9 +344,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             },
             "stable": {
               "all_device_packages_available": true,
@@ -365,7 +365,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
             },
             "stable": {
@@ -451,7 +451,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
         }
       },
@@ -462,9 +462,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             }
           }
         },
@@ -475,7 +475,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
             }
           },
@@ -495,7 +495,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
         }
       },
@@ -506,9 +506,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             }
           }
         },
@@ -519,7 +519,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
             }
           },
@@ -539,7 +539,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
         },
         "stable": {
@@ -558,9 +558,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             },
             "stable": {
               "all_device_packages_available": true,
@@ -579,7 +579,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
             },
             "stable": {
@@ -651,7 +651,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
         },
         "stable": {
@@ -670,9 +670,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             },
             "stable": {
               "all_device_packages_available": true,
@@ -691,7 +691,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
             },
             "stable": {
@@ -765,7 +765,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
         },
         "stable": {
@@ -784,9 +784,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             },
             "stable": {
               "all_device_packages_available": true,
@@ -805,7 +805,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
             },
             "stable": {
@@ -879,7 +879,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
         },
         "stable": {
@@ -898,9 +898,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             },
             "stable": {
               "all_device_packages_available": true,
@@ -919,7 +919,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
             },
             "stable": {
@@ -993,7 +993,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
         },
         "stable": {
@@ -1012,9 +1012,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             },
             "stable": {
               "all_device_packages_available": true,
@@ -1033,7 +1033,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
             },
             "stable": {
@@ -1108,7 +1108,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
         },
         "stable": {
@@ -1127,9 +1127,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             },
             "stable": {
               "all_device_packages_available": true,
@@ -1148,7 +1148,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
             },
             "stable": {
@@ -1222,7 +1222,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
         },
         "stable": {
@@ -1241,9 +1241,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             },
             "stable": {
               "all_device_packages_available": true,
@@ -1262,7 +1262,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
             },
             "stable": {
@@ -1348,7 +1348,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
         },
         "stable": {
@@ -1367,9 +1367,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             },
             "stable": {
               "all_device_packages_available": true,
@@ -1388,7 +1388,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
             },
             "stable": {
@@ -1482,7 +1482,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
         },
         "stable": {
@@ -1501,9 +1501,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             },
             "stable": {
               "all_device_packages_available": true,
@@ -1522,7 +1522,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
             },
             "stable": {
@@ -1564,7 +1564,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
         },
         "stable": {
@@ -1583,9 +1583,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             },
             "stable": {
               "all_device_packages_available": true,
@@ -1604,7 +1604,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
             },
             "stable": {
@@ -1646,7 +1646,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
         },
         "stable": {
@@ -1665,9 +1665,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             },
             "stable": {
               "all_device_packages_available": true,
@@ -1686,7 +1686,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
             },
             "stable": {
@@ -1728,7 +1728,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
         },
         "stable": {
@@ -1747,9 +1747,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             },
             "stable": {
               "all_device_packages_available": true,
@@ -1768,7 +1768,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
             },
             "stable": {
@@ -1810,7 +1810,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
         },
         "stable": {
@@ -1829,9 +1829,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             },
             "stable": {
               "all_device_packages_available": true,
@@ -1850,7 +1850,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
             },
             "stable": {
@@ -1892,7 +1892,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
         },
         "stable": {
@@ -1911,9 +1911,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             },
             "stable": {
               "all_device_packages_available": true,
@@ -1932,7 +1932,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
             },
             "stable": {
@@ -1974,7 +1974,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
         },
         "stable": {
@@ -1993,9 +1993,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             },
             "stable": {
               "all_device_packages_available": true,
@@ -2014,7 +2014,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
             },
             "stable": {
@@ -2088,7 +2088,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
         },
         "stable": {
@@ -2107,9 +2107,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             },
             "stable": {
               "all_device_packages_available": true,
@@ -2128,7 +2128,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
             },
             "stable": {
@@ -2170,7 +2170,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
         },
         "stable": {
@@ -2189,9 +2189,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             },
             "stable": {
               "all_device_packages_available": true,
@@ -2210,7 +2210,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
             },
             "stable": {
@@ -2252,7 +2252,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
         },
         "stable": {
@@ -2271,9 +2271,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             },
             "stable": {
               "all_device_packages_available": true,
@@ -2292,7 +2292,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
             },
             "stable": {
@@ -2334,7 +2334,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": null,
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": null
         },
         "stable": {
@@ -2353,9 +2353,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             },
             "stable": {
               "all_device_packages_available": true,
@@ -2374,7 +2374,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": null,
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": null
             },
             "stable": {
@@ -2405,7 +2405,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": null,
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": null
         },
         "stable": {
@@ -2424,9 +2424,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             },
             "stable": {
               "all_device_packages_available": true,
@@ -2445,7 +2445,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": null,
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": null
             },
             "stable": {
@@ -2477,7 +2477,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
         }
       },
@@ -2488,9 +2488,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             }
           }
         },
@@ -2501,7 +2501,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
             }
           },
@@ -2535,7 +2535,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
         },
         "stable": {
@@ -2554,9 +2554,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             },
             "stable": {
               "all_device_packages_available": true,
@@ -2575,7 +2575,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
             },
             "stable": {
@@ -2621,7 +2621,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
         },
         "stable": {
@@ -2640,9 +2640,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             },
             "stable": {
               "all_device_packages_available": true,
@@ -2661,7 +2661,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
             },
             "stable": {
@@ -2705,7 +2705,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
         }
       },
@@ -2716,9 +2716,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             }
           }
         },
@@ -2729,7 +2729,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
             }
           },
@@ -2767,7 +2767,7 @@
           "rocm_device_version": null,
           "source_id": "packages-nightly",
           "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-          "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+          "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
           "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
         }
       },
@@ -2778,9 +2778,9 @@
               "all_device_packages_available": true,
               "rocm_device_version": null,
               "source_id": "packages-nightly-linux",
-              "torch_device_version": "2.17.0a0+rocm10.4.0a20261208",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
-              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261208"
+              "torch_device_version": "2.17.0a0+rocm10.4.0a20261210",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
+              "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261210"
             }
           }
         },
@@ -2791,7 +2791,7 @@
               "rocm_device_version": null,
               "source_id": "packages-nightly",
               "torch_device_version": "2.17.0a0+rocm10.4.0a20261205",
-              "torchaudio_version": "2.11.1+rocm10.4.0a20261208",
+              "torchaudio_version": "2.11.1+rocm10.4.0a20261209",
               "torchvision_device_version": "0.30.0a0+rocm10.4.0a20261205"
             }
           },
