@@ -217,7 +217,7 @@ def merge_version_history(existing, family, releases, gpu_support, sources, obse
                     item.get("documentation_url") if evidence_platform == item.get("platform") else None
                 )
             item["platform_evidence"][evidence_platform] = evidence_record
-        item.setdefault("channel", "nightly" if item["distribution_family"] == "therock" and item["version"] == "10.1.0" else "stable")
+        item.setdefault("channel", "stable")
         item.setdefault("windows_package_available", item.get("package_artifacts", 0) > 0)
         item.setdefault("windows_ci_verified", None)
         item_platform = item.get("platform", "unknown")

@@ -9,8 +9,10 @@ def _rocm_build(version):
 
 
 def _latest_framework_version(artifacts, rocm_version):
+    if not rocm_version:
+        return None
     matching = [item for item in artifacts if _rocm_build(item.get("version")) == rocm_version]
-    return latest_version(matching or artifacts)
+    return latest_version(matching)
 
 
 def build_compatibility_matrix(documentation, package_snapshots):

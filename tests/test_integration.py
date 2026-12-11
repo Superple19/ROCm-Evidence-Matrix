@@ -88,6 +88,26 @@ class IntegrationTests(unittest.TestCase):
         self.assertNotIn("package_channels", target)
         self.assertEqual(set(target["platforms"]), {"linux"})
 
+    def test_unavailable_target_does_not_attach_fallback_torchaudio(self):
+        documentation = {"sources": {}, "products": []}
+        snapshot = {
+            "last_observed_at": "2026-08-07T00:00:00Z",
+            "source": {"id": "stable", "channel": "stable", "platform": "windows", "url": "https://example.test/packages"},
+            "gfx_targets": [{"gfx": "gfx942", "all_device_packages_available": False}],
+            "packages": {
+                "rocm-sdk-device-gfx942": [],
+                "amd-torch-device-gfx942": [],
+                "amd-torchvision-device-gfx942": [],
+                "torchaudio": [{"version": "2.11.1+rocm10.2.0"}],
+            },
+        }
+
+        target = build_compatibility_matrix(documentation, [snapshot])["targets"][0]
+        channel = target["platforms"]["windows"]["package_channels"]["stable"]
+
+        self.assertIsNone(channel["rocm_device_version"])
+        self.assertIsNone(channel["torchaudio_version"])
+
 
 if __name__ == "__main__":
     unittest.main()

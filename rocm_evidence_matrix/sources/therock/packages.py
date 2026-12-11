@@ -11,6 +11,7 @@ from ...simple_index import discover_gfx_targets, discover_packages, latest_arti
 BASE_PACKAGES = (
     "apex",
     "rocm",
+    "rocm-bootstrap",
     "rocm-sdk-core",
     "rocm-sdk-libraries",
     "rocm-sdk-devel",
