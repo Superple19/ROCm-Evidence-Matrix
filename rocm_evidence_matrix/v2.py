@@ -94,7 +94,7 @@ def _observed_device_packages(snapshot: dict, package_name: str) -> dict[str, li
 def _assign_is_latest(records: list[dict]) -> None:
     """Set is_latest using PEP 440 comparison over currently available versions only."""
 
-    latest: dict[tuple[str, str, str, str], Version] = {}
+    latest: dict[tuple[str, str, str, str], tuple[int, Version, str]] = {}
     for record in records:
         if record.get("availability") != "available":
             continue
@@ -129,11 +129,14 @@ def build_package_observations(
     *,
     failed_source_ids: Collection[str] = frozenset(),
     metadata_by_url: dict[str, dict] | None = None,
+    source_provenance: dict[str, dict] | None = None,
 ) -> dict:
     """Build observation-only per-package records without generating candidate combinations."""
 
     existing = existing or {"schema_version": 1, "sources": {}, "packages": []}
     metadata_by_url = metadata_by_url or {}
+    source_provenance = source_provenance or {}
+    unparseable_records: list[dict] = []
     records: dict[str, dict] = {
         item["id"]: {
             **item,
@@ -195,7 +198,22 @@ def build_package_observations(
         }
         if src.get("retention") in {"forever", "rolling"}:
             source_entry["retention"] = src["retention"]
+        prov = source_provenance.get(sid) or {}
+        for pkey in ("run_id", "snapshot_path", "snapshot_sha256", "root_response_sha256"):
+            val = prov.get(pkey) or snapshot.get(pkey)
+            if val is not None:
+                source_entry[pkey] = val
         sources[sid] = source_entry
+
+        for pkg_name, raw_unparseable in sorted((snapshot.get("unparseable_artifacts") or {}).items()):
+            for uitem in raw_unparseable or ():
+                unparseable_records.append(
+                    {
+                        "source_id": sid,
+                        "package_name": pkg_name,
+                        **{k: v for k, v in uitem.items() if v is not None},
+                    }
+                )
 
         for package_name, raw_artifacts in sorted((snapshot.get("packages") or {}).items()):
             if not raw_artifacts:
@@ -225,10 +243,10 @@ def build_package_observations(
                         meta_status = "collected"
                     else:
                         meta_status = "not_published"
-                    merged_arts[url] = {
+                    art_entry = {
                         "filename": art["filename"],
                         "url": url,
-                        "sha256": _artifact_sha256(url) or (prior_art.get("sha256") if prior_art else None),
+                        "sha256": art.get("sha256") or _artifact_sha256(url) or (prior_art.get("sha256") if prior_art else None),
                         "python_tag": art["python_tag"],
                         "abi_tag": art["abi_tag"],
                         "platform_tag": art["platform_tag"],
@@ -236,6 +254,19 @@ def build_package_observations(
                         "metadata_status": meta_status,
                         "metadata": meta,
                     }
+                    for opt_key in (
+                        "artifact_kind",
+                        "build_tag",
+                        "python_tags",
+                        "abi_tags",
+                        "platform_tags",
+                        "requires_python",
+                        "yanked",
+                        "core_metadata",
+                    ):
+                        if art.get(opt_key) is not None:
+                            art_entry[opt_key] = art[opt_key]
+                    merged_arts[url] = art_entry
                 artifacts_list = sorted(merged_arts.values(), key=lambda a: (a["filename"], a["url"]))
                 records[rec_id] = {
                     "id": rec_id,
@@ -267,12 +298,17 @@ def build_package_observations(
         ),
     )
     _assign_is_latest(package_list)
-    return {
+    result_doc = {
         "schema_version": 1,
         "generated_at": monotonic_generated_at(existing, observed_at),
         "sources": {k: sources[k] for k in sorted(sources)},
         "packages": package_list,
     }
+    if unparseable_records:
+        result_doc["unparseable_artifacts"] = sorted(
+            unparseable_records, key=lambda r: (r["source_id"], r["package_name"], r["filename"], r["url"])
+        )
+    return result_doc
 
 
 def migrate_stable_history_observations(observations: dict, history_v1: dict | None) -> dict:
@@ -533,7 +569,7 @@ def build_v2_version_history(version_history_v1: dict, package_observations: dic
             }
         )
 
-    latest: dict[tuple[str, str, str], Version] = {}
+    latest: dict[tuple[str, str, str], tuple[int, Version, str]] = {}
     for rel in releases:
         if rel["availability"] != "available":
             continue

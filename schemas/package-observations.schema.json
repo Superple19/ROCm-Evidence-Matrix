@@ -22,7 +22,11 @@
           "url": {"type": "string", "format": "uri"},
           "observed_at": {"type": "string", "format": "date-time"},
           "collection_status": {"enum": ["passed", "failed", "not_collected"]},
-          "retention": {"enum": ["forever", "rolling"]}
+          "retention": {"enum": ["forever", "rolling"]},
+          "run_id": {"type": ["string", "null"]},
+          "snapshot_path": {"type": ["string", "null"]},
+          "snapshot_sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
+          "root_response_sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"}
         }
       }
     },
@@ -75,7 +79,7 @@
           },
           "observed_gfx_targets": {
             "type": "array",
-            "items": {"type": "string", "pattern": "^gfx[0-9a-z]+$"}
+            "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]*$"}
           },
           "artifacts": {
             "type": "array",
@@ -94,12 +98,20 @@
                 "metadata"
               ],
               "properties": {
+                "artifact_kind": {"enum": ["wheel", "sdist"]},
                 "filename": {"type": "string", "minLength": 1},
                 "url": {"type": "string", "format": "uri"},
                 "sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
+                "build_tag": {"type": ["string", "null"]},
                 "python_tag": {"type": "string", "minLength": 1},
                 "abi_tag": {"type": "string", "minLength": 1},
                 "platform_tag": {"type": "string", "minLength": 1},
+                "python_tags": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+                "abi_tags": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+                "platform_tags": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+                "requires_python": {"type": ["string", "null"]},
+                "yanked": {"type": ["boolean", "string", "null"]},
+                "core_metadata": {"type": ["boolean", "string", "null"]},
                 "availability": {"enum": ["available", "unavailable", "unknown"]},
                 "metadata_status": {"enum": ["collected", "not_published", "not_collected"]},
                 "metadata": {
@@ -117,6 +129,26 @@
               }
             }
           }
+        }
+      }
+    },
+    "unparseable_artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source_id", "package_name", "artifact_kind", "filename", "url", "parse_error"],
+        "properties": {
+          "source_id": {"type": "string", "minLength": 1},
+          "package_name": {"type": "string", "minLength": 1},
+          "artifact_kind": {"const": "unparseable"},
+          "filename": {"type": "string", "minLength": 1},
+          "url": {"type": "string", "format": "uri"},
+          "parse_error": {"type": "string", "minLength": 1},
+          "sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
+          "requires_python": {"type": ["string", "null"]},
+          "yanked": {"type": ["boolean", "string", "null"]},
+          "core_metadata": {"type": ["boolean", "string", "null"]}
         }
       }
     }

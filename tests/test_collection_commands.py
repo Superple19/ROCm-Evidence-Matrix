@@ -41,19 +41,22 @@ class CollectionCommandTests(unittest.TestCase):
         self.assertIn("amd-torch-device-gfx12-0", snapshot["packages"])
         self.assertEqual([item["gfx"] for item in snapshot["gfx_targets"]], ["gfx1201"])
 
-    def test_stable_source_keeps_all_versions_while_nightly_keeps_latest_only(self):
+    def test_stable_and_nightly_observe_all_packages_versions_tags_and_unparseable(self):
         root = """
         <a href="torch/">torch</a>
-        <a href="rocm-sdk-device-gfx1100/">rocm-sdk-device-gfx1100</a>
+        <a href="rocm-new-tool/">rocm-new-tool</a>
+        <a href="rocm-sdk-device-gfx1250-strict/">rocm-sdk-device-gfx1250-strict</a>
         """
         package_page = {
             "torch": (
-                '<a href="torch-2.14.0%2Brocm10.2.0-cp312-cp312-win_amd64.whl">a</a>'
-                '<a href="torch-2.15.0%2Brocm10.2.0-cp312-cp312-win_amd64.whl">b</a>'
+                '<a href="torch-2.14.0%2Brocm10.2.0-cp312.cp313-cp312-win_amd64.whl#sha256=' + "a" * 64 + '" '
+                'data-requires-python=">=3.11" data-core-metadata="true">a</a>'
+                '<a href="torch-2.15.0%2Brocm10.2.0-cp312-cp312-win_amd64.whl" data-yanked="broken">b</a>'
+                '<a href="torch-not-a-valid-wheel.whl">bad</a>'
             ),
-            "rocm-sdk-device-gfx1100": (
-                '<a href="rocm_sdk_device_gfx1100-10.1.0-py3-none-win_amd64.whl">a</a>'
-                '<a href="rocm_sdk_device_gfx1100-10.2.0-py3-none-win_amd64.whl">b</a>'
+            "rocm-new-tool": '<a href="rocm_new_tool-1.0.0-py3-none-any.whl">new</a>',
+            "rocm-sdk-device-gfx1250-strict": (
+                '<a href="rocm_sdk_device_gfx1250_strict-10.2.0-py3-none-win_amd64.whl">a</a>'
             ),
         }
 
@@ -62,37 +65,32 @@ class CollectionCommandTests(unittest.TestCase):
                 return root
             return package_page[url.rstrip("/").rsplit("/", 1)[-1]]
 
-        stable_snapshot, _ = collect_source(
-            {
-                "id": "stable",
-                "channel": "stable",
-                "platform": "windows",
-                "retention": "forever",
-                "url": "https://example.test/",
-            },
-            fetch=fetch,
-            workers=1,
-        )
-        nightly_snapshot, _ = collect_source(
-            {
-                "id": "nightly",
-                "channel": "nightly",
-                "platform": "windows",
-                "retention": "rolling",
-                "url": "https://example.test/",
-            },
-            fetch=fetch,
-            workers=1,
-        )
-
-        self.assertEqual(
-            sorted(item["version"] for item in stable_snapshot["packages"]["torch"]),
-            ["2.14.0+rocm10.2.0", "2.15.0+rocm10.2.0"],
-        )
-        self.assertEqual(
-            [item["version"] for item in nightly_snapshot["packages"]["torch"]],
-            ["2.15.0+rocm10.2.0"],
-        )
+        for channel, retention in (("stable", "forever"), ("nightly", "rolling")):
+            snapshot, _ = collect_source(
+                {
+                    "id": channel,
+                    "channel": channel,
+                    "platform": "windows",
+                    "retention": retention,
+                    "url": "https://example.test/",
+                },
+                fetch=fetch,
+                workers=1,
+            )
+            self.assertIn("rocm-new-tool", snapshot["packages"])
+            self.assertEqual([t["gfx"] for t in snapshot["gfx_targets"]], ["gfx1250-strict"])
+            self.assertEqual(
+                sorted(item["version"] for item in snapshot["packages"]["torch"]),
+                ["2.14.0+rocm10.2.0", "2.15.0+rocm10.2.0"],
+            )
+            first_torch = snapshot["packages"]["torch"][0]
+            self.assertEqual(first_torch["python_tags"], ["cp312", "cp313"])
+            self.assertEqual(first_torch["requires_python"], ">=3.11")
+            self.assertTrue(first_torch["core_metadata"])
+            self.assertEqual(first_torch["sha256"], "a" * 64)
+            self.assertEqual(snapshot["packages"]["torch"][1]["yanked"], "broken")
+            self.assertEqual(len(snapshot["unparseable_artifacts"]["torch"]), 1)
+            self.assertEqual(snapshot["unparseable_artifacts"]["torch"][0]["artifact_kind"], "unparseable")
 
     def test_parses_distribution_family_commands(self):
         therock = parse_args(["collect", "therock"])

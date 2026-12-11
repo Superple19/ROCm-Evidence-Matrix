@@ -29,22 +29,30 @@ def validate_snapshot(snapshot):
     for package_name, artifacts in packages.items():
         if not isinstance(artifacts, list):
             raise ValueError(f"Package artifacts must be a list: {package_name}")
-        versions = {artifact.get("version") for artifact in artifacts}
-        if (source.get("retention") == "rolling" or source["channel"] == "nightly") and len(versions) > 1:
-            raise ValueError(f"Snapshot contains multiple versions for {package_name}")
         for artifact in artifacts:
             required = {"filename", "version", "python_tag", "abi_tag", "platform_tag", "url"}
-            if set(artifact) != required:
+            allowed = required | {
+                "artifact_kind",
+                "build_tag",
+                "python_tags",
+                "abi_tags",
+                "platform_tags",
+                "sha256",
+                "requires_python",
+                "yanked",
+                "core_metadata",
+                "platform",
+            }
+            if not required.issubset(artifact) or not set(artifact).issubset(allowed):
                 raise ValueError(f"Invalid artifact fields for {package_name}")
-            platform_tag = artifact["platform_tag"]
-            if platform == "windows" and not (platform_tag.startswith("win") or platform_tag in {"any", "source"}):
+            platform_tags = [str(t).lower() for t in (artifact.get("platform_tags") or (artifact["platform_tag"],))]
+            if platform == "windows" and not any(t.startswith("win") or t in {"any", "source"} for t in platform_tags):
                 raise ValueError(f"Artifact is not applicable to Windows: {package_name}")
-            if platform == "linux" and not (
-                platform_tag.startswith(("linux", "manylinux", "musllinux"))
-                or platform_tag in {"any", "source"}
+            if platform == "linux" and not any(
+                t.startswith(("linux", "manylinux", "musllinux")) or t in {"any", "source"} for t in platform_tags
             ):
                 raise ValueError(f"Artifact is not applicable to Linux: {package_name}")
-            if platform in {"macos", "unknown"} and platform_tag not in {"any", "source"}:
+            if platform in {"macos", "unknown"} and not any(t in {"any", "source"} for t in platform_tags):
                 raise ValueError(
                     f"Platform-specific artifact cannot be classified for {platform}: {package_name}"
                 )

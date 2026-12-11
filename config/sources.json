@@ -20,7 +20,6 @@
       "stream": "nightly",
       "layout": "whl-next",
       "retention": "rolling",
-      "retention_limit": 120,
       "historical_fallback": "nightly-archive"
     },
     {
@@ -53,7 +52,6 @@
       "stream": "nightly",
       "layout": "whl-next",
       "retention": "rolling",
-      "retention_limit": 120,
       "historical_fallback": "nightly-archive-linux"
     },
     {

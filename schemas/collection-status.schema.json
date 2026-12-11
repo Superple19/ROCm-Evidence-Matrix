@@ -7,6 +7,7 @@
   "required": ["schema_version", "distribution_family", "started_at", "completed_at", "results"],
   "properties": {
     "schema_version": {"const": 1},
+    "run_id": {"type": "string", "minLength": 1},
     "distribution_family": {"enum": ["therock", "legacy", "external"]},
     "started_at": {"type": "string", "format": "date-time"},
     "completed_at": {"type": "string", "format": "date-time"},
@@ -21,6 +22,10 @@
           "url": {"type": "string", "format": "uri"},
           "status": {"enum": ["passed", "failed"]},
           "observed_at": {"type": "string", "format": "date-time"},
+          "run_id": {"type": ["string", "null"]},
+          "snapshot_path": {"type": ["string", "null"]},
+          "snapshot_sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
+          "root_response_sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
           "error": {"type": ["string", "null"]},
           "details": {
             "type": "object",

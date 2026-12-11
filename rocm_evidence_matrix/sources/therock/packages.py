@@ -2,26 +2,19 @@
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
+import hashlib
 from urllib.request import Request, urlopen
 
-from ...simple_index import discover_gfx_targets, discover_packages, latest_artifacts, package_names_for_target, parse_package_artifacts
-
-
-BASE_PACKAGES = (
-    "apex",
-    "rocm",
-    "rocm-bootstrap",
-    "rocm-sdk-core",
-    "rocm-sdk-libraries",
-    "rocm-sdk-devel",
-    "torch",
-    "torchvision",
-    "torchaudio",
-    "triton",
+from ...simple_index import (
+    discover_gfx_targets,
+    discover_packages,
+    package_names_for_target,
+    parse_package_artifacts_with_unparseable,
 )
 
+
 DEVICE_ALIAS_PREFIXES = ("amd-torch-device-", "amd-torchvision-device-")
-USER_AGENT = "rocm-evidence-matrix/0.1 (+https://github.com/Superple19/rocm-evidence-matrix)"
+USER_AGENT = "rocm-evidence-matrix/0.2 (+https://github.com/Superple19/rocm-evidence-matrix)"
 
 
 def fetch_text(url, timeout):
@@ -35,14 +28,24 @@ def package_url(index_url, package_name):
     return index_url.rstrip("/") + "/" + package_name + "/"
 
 
-def collect_source(source, timeout=20, workers=8, requested_gfx=(), framework_compatibility=(), fetch=None, observed_at=None):
-    """Collect one TheRock package index and build its normalized observations."""
+def collect_source(
+    source,
+    timeout=20,
+    workers=8,
+    requested_gfx=(),
+    framework_compatibility=(),
+    fetch=None,
+    observed_at=None,
+    run_id=None,
+):
+    """Collect 100% of packages currently published on one TheRock Simple index."""
     platform = source.get("platform")
     if platform not in {"windows", "linux"}:
         raise ValueError(f"Source {source.get('id', 'unknown')} requires an explicit Windows or Linux platform")
     fetch = fetch or (lambda url: fetch_text(url, timeout))
     index_url = source["url"]
     root_html = fetch(index_url)
+    root_response_sha256 = hashlib.sha256(root_html.encode("utf-8")).hexdigest()
     available_packages = discover_packages(root_html, index_url)
     available_set = set(available_packages)
     discovered_gfx = discover_gfx_targets(available_packages)
@@ -52,21 +55,21 @@ def collect_source(source, timeout=20, workers=8, requested_gfx=(), framework_co
         if unknown:
             raise ValueError(f"Source {source['id']} does not list requested targets: {', '.join(unknown)}")
         gfx_targets = sorted(set(requested_gfx))
+        package_names = set()
+        for gfx in gfx_targets:
+            package_names.update(name for name in package_names_for_target(gfx) if name in available_set)
+            package_names.update(
+                name
+                for name in available_packages
+                if any(name.startswith(prefix) for prefix in DEVICE_ALIAS_PREFIXES) and name.endswith(f"-{gfx}")
+            )
     else:
         gfx_targets = discovered_gfx
+        # Observe 100% of packages published on the live index without any hardcoded allowlist.
+        package_names = set(available_packages)
 
-    package_names = {name for name in BASE_PACKAGES if name in available_set}
-    alias_names = {
-        name
-        for name in available_packages
-        if any(name.startswith(prefix) for prefix in DEVICE_ALIAS_PREFIXES)
-        and (not requested_gfx or any(name.endswith(f"-{gfx}") for gfx in requested_gfx))
-    }
-    package_names.update(alias_names)
-    for gfx in gfx_targets:
-        package_names.update(name for name in package_names_for_target(gfx) if name in available_set)
-
-    all_packages = {}
+    all_packages: dict[str, list[dict]] = {}
+    unparseable_by_pkg: dict[str, list[dict]] = {}
     with ThreadPoolExecutor(max_workers=workers) as executor:
         futures = {
             executor.submit(fetch, package_url(index_url, name)): name
@@ -75,14 +78,12 @@ def collect_source(source, timeout=20, workers=8, requested_gfx=(), framework_co
         for future in as_completed(futures):
             name = futures[future]
             html = future.result()
-            all_packages[name] = parse_package_artifacts(html, package_url(index_url, name), name, platform)
+            artifacts, unparseable = parse_package_artifacts_with_unparseable(html, package_url(index_url, name), name, platform)
+            all_packages[name] = artifacts
+            if unparseable:
+                unparseable_by_pkg[name] = unparseable
 
-    all_packages = {name: all_packages[name] for name in sorted(all_packages)}
-    if source.get("retention") == "rolling" or source.get("channel") == "nightly":
-        packages = {name: latest_artifacts(artifacts) for name, artifacts in all_packages.items()}
-    else:
-        packages = dict(all_packages)
-    packages = {name: packages[name] for name in sorted(packages)}
+    packages = {name: all_packages[name] for name in sorted(all_packages)}
     target_rows = []
     for gfx in gfx_targets:
         required = package_names_for_target(gfx, available_set)
@@ -98,7 +99,12 @@ def collect_source(source, timeout=20, workers=8, requested_gfx=(), framework_co
         "schema_version": 1,
         "last_observed_at": observed_at or datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
         "source": {**source, "platform": platform},
+        "root_response_sha256": root_response_sha256,
         "gfx_targets": target_rows,
         "packages": packages,
     }
+    if run_id is not None:
+        snapshot["run_id"] = run_id
+    if unparseable_by_pkg:
+        snapshot["unparseable_artifacts"] = {k: unparseable_by_pkg[k] for k in sorted(unparseable_by_pkg)}
     return snapshot, []

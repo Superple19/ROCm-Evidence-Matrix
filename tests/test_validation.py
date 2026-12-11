@@ -88,14 +88,13 @@ class ValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Incorrect device package availability"):
             validate_snapshot(snapshot)
 
-    def test_rejects_multiple_versions_per_package(self):
+    def test_allows_multiple_versions_per_package_in_live_snapshot(self):
         snapshot = valid_snapshot()
         second = snapshot["packages"]["rocm-sdk-device-gfx1201"][0].copy()
         second["version"] = "2.0.0"
         snapshot["packages"]["rocm-sdk-device-gfx1201"].append(second)
 
-        with self.assertRaisesRegex(ValueError, "multiple versions"):
-            validate_snapshot(snapshot)
+        validate_snapshot(snapshot)
 
     def test_rejects_legacy_artifact_outside_release_index(self):
         document = {

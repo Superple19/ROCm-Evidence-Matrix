@@ -16,7 +16,7 @@
         "additionalProperties": false,
         "required": ["gfx", "products", "platforms"],
         "properties": {
-          "gfx": {"type": "string", "pattern": "^gfx[0-9a-z]+$"},
+          "gfx": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]*$"},
           "products": {"type": "array", "items": {"type": "string"}},
           "platforms": {
             "type": "object",

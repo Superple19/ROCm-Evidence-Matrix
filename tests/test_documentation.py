@@ -119,8 +119,9 @@ class DocumentationTests(unittest.TestCase):
         from rocm_evidence_matrix.documentation import parse_therock_status
 
         status = parse_therock_status(markdown, "therock-supported-gpus")
-        self.assertEqual([item["gfx"] for item in status["linux"]], ["gfx942"])
-        self.assertTrue(status["linux"][0]["release_ready"])
+        self.assertEqual([item["gfx"] for item in status["linux"]], ["amdgcnspirv", "gfx942"])
+        self.assertEqual([item["target_kind"] for item in status["linux"]], ["build_alias", "hardware_isa"])
+        self.assertTrue(status["linux"][1]["release_ready"])
         self.assertEqual([item["gfx"] for item in status["windows"]], ["gfx1100"])
 
     def test_rejects_changed_therock_status_headers(self):

@@ -238,7 +238,16 @@ _THEROCK_PLATFORM_HEADINGS = {
     "windows": "ROCm on Windows",
     "linux": "ROCm on Linux",
 }
-_THEROCK_NON_GFX_TARGETS = frozenset({"amdgcnspirv"})
+_HARDWARE_ISA_RE = re.compile(r"^gfx[0-9a-f]+$", re.IGNORECASE)
+
+
+def classify_target_identifier(raw_target: str) -> str:
+    """Distinguish concrete GPU hardware ISA identifiers from build/packaging aliases."""
+
+    value = str(raw_target or "").strip()
+    if _HARDWARE_ISA_RE.fullmatch(value):
+        return "hardware_isa"
+    return "build_alias"
 
 
 def parse_therock_platform_status(markdown, source_id, platform):
@@ -262,14 +271,15 @@ def parse_therock_platform_status(markdown, source_id, platform):
             continue
         if len(cells) != len(expected_headers):
             raise ValueError(f"TheRock {platform.capitalize()} support table has an unexpected column count")
-        if cells[1] in _THEROCK_NON_GFX_TARGETS:
-            continue
-        if not re.fullmatch(r"gfx[0-9a-z]+", cells[1]):
-            raise ValueError(f"Invalid GFX target in TheRock {platform.capitalize()} support table: {cells[1]}")
+        raw_target = cells[1].strip()
+        if not raw_target:
+            raise ValueError(f"Empty target identifier in TheRock {platform.capitalize()} support table")
         rows.append(
             {
                 "architecture": cells[0],
-                "gfx": cells[1],
+                "gfx": raw_target,
+                "raw_target": raw_target,
+                "target_kind": classify_target_identifier(raw_target),
                 "build_passing": "✅" in cells[2],
                 "sanity_tested": "✅" in cells[3],
                 "release_ready": "✅" in cells[4],
@@ -280,7 +290,7 @@ def parse_therock_platform_status(markdown, source_id, platform):
         raise ValueError(f"TheRock {platform.capitalize()} support table has unexpected headers")
     if not rows:
         raise ValueError(f"TheRock {platform.capitalize()} support table is empty")
-    return sorted(rows, key=lambda item: item["gfx"])
+    return sorted(rows, key=lambda item: (item["gfx"], item["architecture"]))
 
 
 def parse_therock_windows_status(markdown, source_id):
