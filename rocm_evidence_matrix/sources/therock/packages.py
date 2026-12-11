@@ -32,7 +32,6 @@ def collect_source(
     source,
     timeout=20,
     workers=8,
-    requested_gfx=(),
     framework_compatibility=(),
     fetch=None,
     observed_at=None,
@@ -48,25 +47,9 @@ def collect_source(
     root_response_sha256 = hashlib.sha256(root_html.encode("utf-8")).hexdigest()
     available_packages = discover_packages(root_html, index_url)
     available_set = set(available_packages)
-    discovered_gfx = discover_gfx_targets(available_packages)
-
-    if requested_gfx:
-        unknown = sorted(set(requested_gfx) - set(discovered_gfx))
-        if unknown:
-            raise ValueError(f"Source {source['id']} does not list requested targets: {', '.join(unknown)}")
-        gfx_targets = sorted(set(requested_gfx))
-        package_names = set()
-        for gfx in gfx_targets:
-            package_names.update(name for name in package_names_for_target(gfx) if name in available_set)
-            package_names.update(
-                name
-                for name in available_packages
-                if any(name.startswith(prefix) for prefix in DEVICE_ALIAS_PREFIXES) and name.endswith(f"-{gfx}")
-            )
-    else:
-        gfx_targets = discovered_gfx
-        # Observe 100% of packages published on the live index without any hardcoded allowlist.
-        package_names = set(available_packages)
+    gfx_targets = discover_gfx_targets(available_packages)
+    # Observe 100% of packages published on the live index without allowlist or partial-target subsetting.
+    package_names = set(available_packages)
 
     all_packages: dict[str, list[dict]] = {}
     unparseable_by_pkg: dict[str, list[dict]] = {}

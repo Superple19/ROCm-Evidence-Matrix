@@ -104,7 +104,6 @@ def parse_args(argv=None):
     therock.add_argument("--version-history-output", default="data/version-history.json")
     therock.add_argument("--status-output", default=THEROCK_STATUS)
     therock.add_argument("--source", action="append", dest="sources", help="Collect only the named package source. Repeat to select multiple sources.")
-    therock.add_argument("--gfx", action="append", dest="gfx_targets", default=[], help="Collect only the exact GFX target. Repeat to select multiple targets.")
     therock.add_argument("--timeout", type=int, default=20)
     therock.add_argument("--workers", type=int, default=8)
 
@@ -130,7 +129,6 @@ def parse_args(argv=None):
     normalize_therock.add_argument("--observations-output", default="data/package-observations.json")
     normalize_therock.add_argument("--version-history-output", default="data/version-history.json")
     normalize_therock.add_argument("--source", action="append", dest="sources", help="Normalize only the named package source. Repeat to select multiple sources.")
-    normalize_therock.add_argument("--gfx", action="append", dest="gfx_targets", default=[], help="Normalize only the exact GFX target. Repeat to select multiple targets.")
     normalize_therock.add_argument("--workers", type=int, default=8)
 
     normalize_extensions = normalizers.add_parser("extensions", help="Normalize cached external extension sources without network access.")
@@ -145,6 +143,7 @@ def parse_args(argv=None):
     integrate.add_argument("--output-dir", default=THEROCK_SNAPSHOTS)
     integrate.add_argument("--documentation-output", default="data/documentation.json")
     integrate.add_argument("--matrix-output", default="data/matrix.json")
+    integrate.add_argument("--status-output", default=THEROCK_STATUS)
 
     render = commands.add_parser("render", help="Render documentation from normalized and integrated data without network access.")
     render.add_argument("--output-dir", default=THEROCK_SNAPSHOTS)
@@ -219,7 +218,7 @@ def _status_provenance_for_snapshots(
     snapshot_paths: list[Path],
     package_snapshots: list[dict],
 ) -> tuple[set[str], set[str], dict[str, dict]]:
-    """Derive passed/failed source IDs and provenance from persisted status.json, verifying snapshot SHA-256."""
+    """Fail-closed provenance derivation from persisted status.json with mandatory snapshot SHA-256 check."""
 
     snap_by_source_id: dict[str, tuple[Path, dict]] = {}
     for path, snap in zip(snapshot_paths, package_snapshots):
@@ -228,8 +227,7 @@ def _status_provenance_for_snapshots(
             snap_by_source_id[src_id] = (path, snap)
 
     if not isinstance(status_doc, dict) or not isinstance(status_doc.get("results"), list):
-        passed = {f"packages-{src_id}" for src_id in snap_by_source_id}
-        return passed, set(), {}
+        return set(), {f"packages-{src_id}" for src_id in snap_by_source_id}, {}
 
     passed_ids: set[str] = set()
     failed_ids: set[str] = set()
@@ -244,15 +242,12 @@ def _status_provenance_for_snapshots(
     for src_id, (path, snap) in snap_by_source_id.items():
         sid = f"packages-{src_id}"
         entry = status_by_id.get(src_id)
-        if entry is None:
-            passed_ids.add(sid)
-            continue
-        if entry.get("status") != "passed":
+        if entry is None or entry.get("status") != "passed":
             failed_ids.add(sid)
             continue
         recorded_sha = entry.get("snapshot_sha256")
         actual_sha = _canonical_file_sha256(path)
-        if recorded_sha and recorded_sha != actual_sha:
+        if not isinstance(recorded_sha, str) or not recorded_sha or recorded_sha != actual_sha:
             failed_ids.add(sid)
             continue
         passed_ids.add(sid)
@@ -322,7 +317,6 @@ def normalize_therock_sources(args, config, source_reader, observed_at, status_o
                 source,
                 timeout=getattr(args, "timeout", 20),
                 workers=args.workers,
-                requested_gfx=args.gfx_targets,
                 framework_compatibility=documentation_v2["framework_compatibility"],
                 fetch=source_reader,
                 observed_at=observed_at,
@@ -538,8 +532,16 @@ def integrate_outputs(args):
         raise SystemExit("Normalized documentation evidence is required before integration")
     documentation_v2 = build_v2_documentation(documentation)
     validate_v2_documentation_snapshot(documentation_v2)
-    _, package_snapshots = load_package_snapshots(args.output_dir)
-    matrix = build_v2_matrix(build_compatibility_matrix(documentation_v2, package_snapshots))
+    snapshot_paths, raw_snapshots = load_package_snapshots(args.output_dir)
+    package_snapshots = [snap for snap in raw_snapshots if snap is not None]
+    status_path = Path(getattr(args, "status_output", THEROCK_STATUS))
+    passed_source_ids, _, _ = _status_provenance_for_snapshots(
+        read_json(status_path), snapshot_paths, package_snapshots
+    )
+    verified_snapshots = [
+        snap for snap in package_snapshots if f"packages-{snap['source']['id']}" in passed_source_ids
+    ]
+    matrix = build_v2_matrix(build_compatibility_matrix(documentation_v2, verified_snapshots))
     validate_v2_compatibility_matrix(matrix)
     write_json(matrix, args.matrix_output)
     print(f"Wrote {args.matrix_output}")

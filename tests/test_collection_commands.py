@@ -382,6 +382,95 @@ class CollectionCommandTests(unittest.TestCase):
             obs_after_build = json.loads((root / "package-observations.json").read_text(encoding="utf-8"))
             self.assertEqual(obs_after_build["sources"]["packages-stable"]["collection_status"], "failed")
             self.assertEqual(obs_after_build["packages"][0]["availability"], "unknown")
+            # Derived matrix.json must NOT contain stale failed sources!
+            matrix_after_build = json.loads((root / "matrix.json").read_text(encoding="utf-8"))
+            self.assertEqual(matrix_after_build["targets"], [])
+
+    def test_status_provenance_fails_closed_on_missing_status_or_missing_hash(self):
+        import json
+        from rocm_evidence_matrix.collect import _status_provenance_for_snapshots
+
+        snap = {
+            "schema_version": 1,
+            "last_observed_at": "2026-12-11T00:00:00Z",
+            "source": {"id": "stable", "distribution_family": "therock", "channel": "stable", "platform": "windows", "url": "https://stable.repo.amd.com/rocm/whl-next/"},
+            "gfx_targets": [],
+            "packages": {},
+        }
+        with TemporaryDirectory() as directory:
+            p = Path(directory) / "stable.json"
+            p.write_text(json.dumps(snap), encoding="utf-8")
+
+            # Missing status.json -> fail closed
+            passed, failed, _ = _status_provenance_for_snapshots(None, [p], [snap])
+            self.assertEqual(passed, set())
+            self.assertEqual(failed, {"packages-stable"})
+
+            # status.json passed without snapshot_sha256 -> fail closed
+            passed2, failed2, _ = _status_provenance_for_snapshots(
+                {"results": [{"source_id": "stable", "status": "passed"}]},
+                [p],
+                [snap],
+            )
+            self.assertEqual(passed2, set())
+            self.assertEqual(failed2, {"packages-stable"})
+
+    def test_partial_gfx_flag_is_removed(self):
+        with self.assertRaises(SystemExit):
+            parse_args(["collect", "therock", "--gfx", "gfx1100"])
+
+    def test_audit_script_rejects_tampered_filename_and_missing_bundle(self):
+        import importlib.util
+        import json
+
+        script_path = Path(__file__).resolve().parents[1] / "scripts" / "audit_upstream_completeness.py"
+        spec = importlib.util.spec_from_file_location("audit_upstream_completeness", script_path)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "data" / "therock" / "snapshots").mkdir(parents=True)
+            for name in ("stable", "stable-linux", "nightly", "nightly-linux"):
+                snap = {
+                    "source": {"id": name},
+                    "packages": {
+                        "torch": [
+                            {
+                                "version": "2.15.0",
+                                "filename": f"torch-2.15.0-{name}.whl",
+                                "url": f"https://example.test/torch-2.15.0-{name}.whl",
+                            }
+                        ]
+                    }
+                    if name == "stable"
+                    else {},
+                }
+                (root / "data" / "therock" / "snapshots" / f"{name}.json").write_text(json.dumps(snap), encoding="utf-8")
+
+            # Same count (1 == 1), but filename tampered!
+            obs = {
+                "packages": [
+                    {
+                        "record_kind": "active",
+                        "source_id": "packages-stable",
+                        "package_name": "torch",
+                        "version": "2.15.0",
+                        "artifacts": [
+                            {
+                                "availability": "available",
+                                "filename": "torch-2.15.0-TAMPERED.whl",
+                                "url": "https://example.test/torch-2.15.0-stable.whl",
+                            }
+                        ],
+                    }
+                ]
+            }
+            (root / "data" / "package-observations.json").write_text(json.dumps(obs), encoding="utf-8")
+            result = module.audit_bundle_parity(root, root / "nonexistent-bundle.zip")
+            self.assertFalse(result["parity_ok"])
+            self.assertFalse(result["bundle_ok"])
 
 
 if __name__ == "__main__":

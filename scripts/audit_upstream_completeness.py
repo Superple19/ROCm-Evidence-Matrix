@@ -143,33 +143,76 @@ def audit_index(label: str, index_url: str, snap_win_path: Path, snap_lin_path: 
     }
 
 
+def _snapshot_artifact_identities(snaps: list[dict]) -> set[tuple[str, str, str, str, str]]:
+    identities: set[tuple[str, str, str, str, str]] = set()
+    for snap in snaps:
+        sid = f"packages-{snap['source']['id']}"
+        for pkg_name, artifacts in (snap.get("packages") or {}).items():
+            norm_pkg = canonicalize_name(pkg_name)
+            for art in artifacts or ():
+                identities.add((sid, norm_pkg, str(art["version"]), str(art["filename"]), str(art["url"])))
+    return identities
+
+
+def _observation_artifact_identities(obs: dict) -> set[tuple[str, str, str, str, str]]:
+    identities: set[tuple[str, str, str, str, str]] = set()
+    for rec in obs.get("packages") or ():
+        if rec.get("record_kind") != "active":
+            continue
+        sid = str(rec["source_id"])
+        norm_pkg = canonicalize_name(rec["package_name"])
+        ver = str(rec["version"])
+        for art in rec.get("artifacts") or ():
+            if art.get("availability") == "available":
+                identities.add((sid, norm_pkg, ver, str(art["filename"]), str(art["url"])))
+    return identities
+
+
 def audit_bundle_parity(root: Path, bundle_path: Path | None) -> dict:
+    from rocm_evidence_matrix.bundle import BundleError, verify_bundle
+
     obs = json.loads((root / "data/package-observations.json").read_text(encoding="utf-8"))
     snaps = [
         json.loads((root / f"data/therock/snapshots/{name}.json").read_text(encoding="utf-8"))
         for name in ("stable", "stable-linux", "nightly", "nightly-linux")
     ]
-    snap_total = sum(sum(len(v) for v in s["packages"].values()) for s in snaps)
-    obs_avail = sum(
-        sum(1 for a in p["artifacts"] if a["availability"] == "available")
-        for p in obs["packages"]
-        if p["record_kind"] == "active"
-    )
-    bundle_info = None
-    if bundle_path and bundle_path.is_file():
-        with zipfile.ZipFile(bundle_path) as zf:
-            manifest = json.loads(zf.read("manifest.json"))
-            bundle_obs = json.loads(zf.read("data/package-observations.json"))
-            bundle_info = {
-                "path": str(bundle_path),
-                "contract_version": manifest["contract_version"],
-                "artifacts_count": len(manifest["artifacts"]),
-                "observations_match_data": bundle_obs == obs,
-            }
+    snap_ids = _snapshot_artifact_identities(snaps)
+    obs_ids = _observation_artifact_identities(obs)
+    missing_in_obs = len(snap_ids - obs_ids)
+    extra_in_obs = len(obs_ids - snap_ids)
+
+    bundle_ok = True
+    bundle_info: dict | None = None
+    if bundle_path is not None:
+        if not bundle_path.is_file():
+            bundle_ok = False
+            bundle_info = {"path": str(bundle_path), "exists": False, "error": "bundle file not found"}
+        else:
+            try:
+                manifest = verify_bundle(bundle_path)
+                with zipfile.ZipFile(bundle_path) as zf:
+                    bundle_obs = json.loads(zf.read("data/package-observations.json"))
+                bundle_obs_ids = _observation_artifact_identities(bundle_obs)
+                bundle_ok = bundle_obs_ids == snap_ids and bundle_obs == obs
+                bundle_info = {
+                    "path": str(bundle_path),
+                    "exists": True,
+                    "contract_version": manifest["contract_version"],
+                    "artifacts_count": len(manifest["artifacts"]),
+                    "observations_match_data": bundle_obs == obs,
+                    "bundle_identity_diffs": len(bundle_obs_ids ^ snap_ids),
+                }
+            except (BundleError, OSError, KeyError, json.JSONDecodeError, zipfile.BadZipFile) as err:
+                bundle_ok = False
+                bundle_info = {"path": str(bundle_path), "exists": True, "error": f"{type(err).__name__}: {err}"}
+
     return {
-        "snapshots_total_artifacts": snap_total,
-        "observations_available_artifacts": obs_avail,
-        "parity_ok": snap_total == obs_avail,
+        "snapshots_total_artifacts": len(snap_ids),
+        "observations_available_artifacts": len(obs_ids),
+        "missing_in_observations": missing_in_obs,
+        "extra_in_observations": extra_in_obs,
+        "parity_ok": (missing_in_obs == 0 and extra_in_obs == 0),
+        "bundle_ok": bundle_ok,
         "bundle": bundle_info,
     }
 
@@ -203,7 +246,7 @@ def main(argv: list[str] | None = None) -> int:
         and not nightly["missing_packages"]
         and nightly["artifact_diffs_count"] == 0
         and parity["parity_ok"]
-        and (parity["bundle"] is None or parity["bundle"]["observations_match_data"])
+        and parity["bundle_ok"]
     )
     return 0 if ok else 1
 

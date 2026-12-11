@@ -44,10 +44,20 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p .tmp/previous-release
-          if gh release download --pattern "rocm-matrix-catalog-*.zip" --dir .tmp/previous-release >/dev/null 2>&1; then
-            bundle="$(ls -1 .tmp/previous-release/rocm-matrix-catalog-*.zip | head -n 1)"
-            uv run --locked rocm-matrix verify-bundle "$bundle"
-            uv run --locked python - "$bundle" <<'PY'
+          latest_tag="$(gh release list --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("catalog-"))][0].tagName // ""')"
+          if [[ -z "$latest_tag" ]]; then
+            echo "No prior catalog-* Release exists (first publication); starting from empty data/."
+            exit 0
+          fi
+          echo "Restoring prior Stable history from Release ${latest_tag}..."
+          gh release download "$latest_tag" --pattern "rocm-matrix-catalog-*.zip" --dir .tmp/previous-release
+          bundle="$(ls -1 .tmp/previous-release/rocm-matrix-catalog-*.zip | head -n 1)"
+          if [[ -z "$bundle" || ! -f "$bundle" ]]; then
+            echo "ERROR: Release ${latest_tag} did not contain a rocm-matrix-catalog-*.zip asset." >&2
+            exit 1
+          fi
+          uv run --locked rocm-matrix verify-bundle "$bundle"
+          uv run --locked python - "$bundle" <<'PY'
           import sys, zipfile
           from pathlib import Path
           with zipfile.ZipFile(sys.argv[1]) as zf:
@@ -58,9 +68,6 @@ jobs:
                       target.write_bytes(zf.read(name))
           print("Seeded data/ from previous release bundle:", sys.argv[1])
           PY
-          else
-            echo "No previous Release bundle found; starting fresh."
-          fi
 
       - name: Capture semantic baseline
         id: baseline
