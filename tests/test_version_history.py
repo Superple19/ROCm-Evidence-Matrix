@@ -155,14 +155,48 @@ class VersionHistoryTests(unittest.TestCase):
         history = merge_version_history(
             history,
             "therock",
-            [release_record("therock", "10.1.0", OBSERVED_AT, platform="windows", channel="nightly", source_ids=["source"])],
+            [
+                release_record("therock", "10.2", OBSERVED_AT, platform="windows", channel="stable", release_date="2026-11-18", source_ids=["source"]),
+                release_record("therock", "10.2.0", OBSERVED_AT, platform="windows", channel="nightly", source_ids=["source"]),
+            ],
             [],
             {"source": {}},
             OBSERVED_AT,
         )
         by_id = {item["id"]: item for item in history["releases"]}
-        self.assertEqual(by_id["legacy:7.2.4"]["lifecycle"], "current")
-        self.assertEqual(by_id["therock:10.1.0"]["lifecycle"], "current")
+        self.assertEqual(by_id["legacy:7.2.4"]["lifecycle"], "historical")
+        self.assertEqual(by_id["therock:10.2"]["lifecycle"], "current")
+        self.assertEqual(by_id["therock:10.2"]["channel"], "stable")
+        self.assertEqual(by_id["therock:10.2"]["release_date"], "2026-11-18")
+        self.assertEqual(by_id["therock:nightly:10.2.0"]["lifecycle"], "current")
+        self.assertEqual(by_id["therock:nightly:10.2.0"]["channel"], "nightly")
+        validate_version_history(history)
+
+    def test_attach_therock_package_evidence_updates_availability(self):
+        from rocm_evidence_matrix.version_history import attach_therock_package_evidence
+
+        history = merge_version_history(
+            None,
+            "therock",
+            [
+                release_record("therock", "10.2", OBSERVED_AT, platform="windows", channel="stable", release_date="2026-11-18", source_ids=["source"]),
+                release_record("therock", "10.2", OBSERVED_AT, platform="linux", channel="stable", release_date="2026-11-18", source_ids=["source"]),
+            ],
+            [],
+            {"source": {}},
+            OBSERVED_AT,
+        )
+        package_history = {
+            "candidates": [
+                {"distribution_family": "therock", "platform": "windows", "channel": "stable", "rocm_version": "10.2.0", "artifact_available": True},
+                {"distribution_family": "therock", "platform": "linux", "channel": "stable", "rocm_version": "10.2.0", "artifact_available": True},
+            ]
+        }
+        attach_therock_package_evidence(history, [], package_history)
+        by_id = {item["id"]: item for item in history["releases"]}
+        self.assertTrue(by_id["therock:10.2"]["windows_package_available"])
+        self.assertTrue(by_id["therock:10.2"]["platform_evidence"]["windows"]["package_available"])
+        self.assertTrue(by_id["therock:linux:10.2"]["platform_evidence"]["linux"]["package_available"])
         validate_version_history(history)
 
     def test_lifecycle_is_scoped_to_platform(self):

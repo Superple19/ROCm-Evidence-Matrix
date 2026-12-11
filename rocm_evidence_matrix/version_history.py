@@ -4,7 +4,7 @@ from datetime import datetime
 from urllib.error import HTTPError
 from urllib.parse import urljoin
 
-from .documentation import parse_html_tables, parse_therock_windows_status
+from .documentation import parse_html_tables, parse_therock_status
 from .simple_index import version_key
 from .source_adapter import monotonic_generated_at, run_source_adapter, utc_now
 
@@ -151,13 +151,18 @@ def release_record(family, version, observed_at, **values):
         "windows",
         {"support": "unknown", "package_available": False, "ci_verified": None},
     )
+    channel = values.get("channel", "stable")
+    if platform == "windows":
+        record_id = f"{family}:{version}" if channel == "stable" else f"{family}:{channel}:{version}"
+    else:
+        record_id = f"{family}:{platform}:{version}" if channel == "stable" else f"{family}:{platform}:{channel}:{version}"
     return {
-        "id": f"{family}:{version}" if platform == "windows" else f"{family}:{platform}:{version}",
+        "id": record_id,
         "distribution_family": family,
         "platform": platform,
         "platform_evidence": platform_evidence,
         "version": version,
-        "channel": values.get("channel", "stable"),
+        "channel": channel,
         "release_date": values.get("release_date"),
         "windows_support": windows_evidence["support"],
         "windows_package_available": windows_evidence["package_available"],
@@ -215,6 +220,15 @@ def merge_version_history(existing, family, releases, gpu_support, sources, obse
         item.setdefault("channel", "nightly" if item["distribution_family"] == "therock" and item["version"] == "10.1.0" else "stable")
         item.setdefault("windows_package_available", item.get("package_artifacts", 0) > 0)
         item.setdefault("windows_ci_verified", None)
+        item_platform = item.get("platform", "unknown")
+        item_channel = item.get("channel", "stable")
+        if item_channel != "stable":
+            expected_id = (
+                f"{item['distribution_family']}:{item_channel}:{item['version']}"
+                if item_platform == "windows"
+                else f"{item['distribution_family']}:{item_platform}:{item_channel}:{item['version']}"
+            )
+            item["id"] = expected_id
         records[item["id"]] = item
     for release in releases:
         current = records.get(release["id"])
@@ -226,38 +240,44 @@ def merge_version_history(existing, family, releases, gpu_support, sources, obse
         if family == "therock":
             records.pop(f"legacy:{release['version']}", None)
     exact_records = {
-        (item.get("platform"), version_series(item["version"])): item
+        (item.get("platform"), item.get("channel"), version_series(item["version"])): item
         for item in records.values()
         if item.get("distribution_family") == family and len(item["version"].split(".")) >= 3
     }
     for key, item in list(records.items()):
         if item.get("distribution_family") != family or len(item["version"].split(".")) != 2:
             continue
-        exact = exact_records.get((item.get("platform"), version_series(item["version"])))
+        exact = exact_records.get((item.get("platform"), item.get("channel"), version_series(item["version"])))
         if exact:
             exact["source_ids"] = sorted(set(exact["source_ids"]) | set(item["source_ids"]))
+            exact["release_date"] = exact["release_date"] or item["release_date"]
             for field in ("gpu_support_observations", "framework_support_observations", "package_artifacts"):
                 exact[field] = max(exact[field], item[field])
             if exact["documentation_status"] == "archive_missing" and item["documentation_status"] == "available":
                 exact["documentation_status"] = item["documentation_status"]
                 exact["documentation_url"] = item["documentation_url"]
             records.pop(key, None)
-    exact_versions = {(release.get("platform"), release["version"]) for release in releases}
-    exact_series = {(release.get("platform"), version_series(release["version"])) for release in releases}
+    exact_versions = {(release.get("platform"), release.get("channel"), release["version"]) for release in releases}
+    exact_series = {(release.get("platform"), release.get("channel"), version_series(release["version"])) for release in releases}
     records = {
         key: item
         for key, item in records.items()
         if item.get("distribution_family") != family
-        or (item.get("platform"), item["version"]) not in exact_series
-        or (item.get("platform"), item["version"]) in exact_versions
+        or (item.get("platform"), item.get("channel"), item["version"]) not in exact_series
+        or (item.get("platform"), item.get("channel"), item["version"]) in exact_versions
     }
     latest = {}
     for item in records.values():
+        if item["distribution_family"] == "legacy":
+            continue
         item_family = (item["distribution_family"], item["platform"], item["channel"])
         version = version_key(item["version"])
         if item_family not in latest or version > latest[item_family]:
             latest[item_family] = version
     for item in records.values():
+        if item["distribution_family"] == "legacy":
+            item["lifecycle"] = "historical"
+        else:
             item["lifecycle"] = "current" if version_key(item["version"]) == latest[(item["distribution_family"], item["platform"], item["channel"])] else "historical"
     updated_gpu_versions = {item["version"] for item in gpu_support}
     existing_gpu = [
@@ -276,10 +296,103 @@ def merge_version_history(existing, family, releases, gpu_support, sources, obse
     }
 
 
+def _matches_release_version(observed_version, release_version):
+    if not observed_version or not release_version:
+        return False
+    base = re.match(r"(\d+(?:\.\d+){1,2})", str(observed_version))
+    if not base:
+        return False
+    observed_base = base.group(1)
+    if observed_base == release_version:
+        return True
+    if len(release_version.split(".")) == 2 and version_series(observed_base) == release_version:
+        return True
+    if len(observed_base.split(".")) == 2 and version_series(release_version) == observed_base:
+        return True
+    return False
+
+
+def attach_therock_package_evidence(version_history, package_snapshots=(), history=None):
+    if not version_history:
+        return version_history
+    candidates = [
+        item
+        for item in (history or {}).get("candidates", [])
+        if item.get("distribution_family") == "therock"
+    ]
+    snapshot_artifacts = {}
+    for snapshot in package_snapshots or ():
+        source = snapshot.get("source") or {}
+        if source.get("distribution_family", "therock") != "therock":
+            continue
+        platform = source.get("platform")
+        channel = source.get("channel")
+        if not platform or not channel:
+            continue
+        for artifacts in (snapshot.get("packages") or {}).values():
+            for artifact in artifacts or ():
+                ver = artifact.get("version")
+                rocm_match = re.search(r"(?:^|[.+-])rocm(\d+(?:\.\d+)+(?:[a-z]+\d+)?)", str(ver or ""))
+                rocm_ver = rocm_match.group(1) if rocm_match else ver
+                if rocm_ver:
+                    snapshot_artifacts.setdefault((platform, channel), []).append(rocm_ver)
+
+    for release in version_history.get("releases", []):
+        if release.get("distribution_family") == "legacy":
+            release["lifecycle"] = "historical"
+            continue
+        if release.get("distribution_family") != "therock":
+            continue
+        platform = release.get("platform")
+        channel = release.get("channel")
+        version = release.get("version")
+        if platform not in {"windows", "linux"}:
+            continue
+        matching_candidates = [
+            item
+            for item in candidates
+            if item.get("platform") == platform
+            and item.get("channel") == channel
+            and _matches_release_version(item.get("rocm_version"), version)
+        ]
+        matching_snapshot_count = sum(
+            1
+            for observed_ver in snapshot_artifacts.get((platform, channel), ())
+            if _matches_release_version(observed_ver, version)
+        )
+        available = any(item.get("artifact_available") for item in matching_candidates) or matching_snapshot_count > 0
+        artifact_count = max(matching_snapshot_count, len(matching_candidates))
+        if artifact_count > 0 or available:
+            release["package_artifacts"] = max(release.get("package_artifacts", 0), artifact_count)
+        platform_evidence = release.setdefault("platform_evidence", {})
+        entry = platform_evidence.setdefault(
+            platform,
+            {
+                "support": "unknown",
+                "package_available": False,
+                "ci_verified": None,
+                "documentation_status": release.get("documentation_status", "unknown"),
+                "documentation_url": release.get("documentation_url"),
+            },
+        )
+        entry["package_available"] = available
+        if platform == "windows":
+            release["windows_package_available"] = available
+    return version_history
+
+
 def collect_therock_version_history(config, fetch_text, current_status, existing=None, observed_at=None):
     observed_at = observed_at or utc_now()
     results = []
     source_records = {}
+
+    if isinstance(current_status, dict):
+        current_by_platform = {
+            "windows": list(current_status.get("windows", [])),
+            "linux": list(current_status.get("linux", [])),
+        }
+    else:
+        current_by_platform = {"windows": list(current_status or []), "linux": []}
 
     def collect(source, parser):
         value, result = run_source_adapter(source, lambda: parser(fetch_text(source["url"]), source["id"]), observed_at)
@@ -296,9 +409,9 @@ def collect_therock_version_history(config, fetch_text, current_status, existing
     for release in releases:
         source_id = f"therock-supported-gpus-{release['version']}"
         source = {"id": source_id, "url": release["documentation_url"]}
-        status = None
+        status_by_platform = None
         try:
-            status = parse_therock_windows_status(fetch_text(source["url"]), source_id)
+            status_by_platform = parse_therock_status(fetch_text(source["url"]), source_id)
             source_records[source_id] = {**source, "observed_at": observed_at}
             results.append({"source_id": source_id, "url": source["url"], "status": "passed", "observed_at": observed_at, "error": None})
             documentation_status = "available"
@@ -316,8 +429,10 @@ def collect_therock_version_history(config, fetch_text, current_status, existing
             old = previous.get(f"therock:{release['version']}")
             documentation_status = old["documentation_status"] if old else "unknown"
             results.append({"source_id": source_id, "url": source["url"], "status": "failed", "observed_at": observed_at, "error": f"ValueError: {error}"})
-        if status:
-            for item in status:
+        windows_status = status_by_platform.get("windows", []) if status_by_platform else None
+        linux_status = status_by_platform.get("linux", []) if status_by_platform else None
+        if windows_status:
+            for item in windows_status:
                 gpu_support.append({**item, "version": release["version"], "distribution_family": "therock"})
         records.append(
             release_record(
@@ -329,27 +444,50 @@ def collect_therock_version_history(config, fetch_text, current_status, existing
                 channel="stable",
                 documentation_status=documentation_status,
                 documentation_url=release["documentation_url"],
-                source_ids=[release["source_id"], source_id] if status else [release["source_id"]],
-                gpu_support_observations=len(status) if status is not None else (previous.get(f"therock:{release['version']}") or {}).get("gpu_support_observations", 0),
+                source_ids=[release["source_id"], source_id] if windows_status else [release["source_id"]],
+                gpu_support_observations=len(windows_status) if windows_status is not None else (previous.get(f"therock:{release['version']}") or {}).get("gpu_support_observations", 0),
+            )
+        )
+        linux_doc_status = "available" if linux_status else documentation_status
+        records.append(
+            release_record(
+                "therock",
+                release["version"],
+                observed_at,
+                platform="linux",
+                release_date=release["release_date"],
+                channel="stable",
+                linux_documentation_status=linux_doc_status,
+                linux_documentation_url=release["documentation_url"] if linux_doc_status == "available" else None,
+                source_ids=[release["source_id"], source_id] if linux_status else [release["source_id"]],
+                gpu_support_observations=len(linux_status) if linux_status is not None else (previous.get(f"therock:linux:{release['version']}") or {}).get("gpu_support_observations", 0),
             )
         )
     if current:
         current_source = config["current_support"]
         source_records[current_source["id"]] = {**current_source, "observed_at": observed_at}
-        records.append(
-            release_record(
-                "therock",
-                current["version"],
-                observed_at,
-                platform="windows",
-                documentation_status="available",
-                documentation_url=current_source["url"],
-                source_ids=[current["source_id"], current_source["id"]],
-                gpu_support_observations=len(current_status),
-                channel="nightly",
+        for platform in ("windows", "linux"):
+            platform_status = current_by_platform.get(platform, [])
+            if platform == "linux" and not platform_status:
+                continue
+            doc_kwargs = (
+                {"documentation_status": "available", "documentation_url": current_source["url"]}
+                if platform == "windows"
+                else {"linux_documentation_status": "available", "linux_documentation_url": current_source["url"]}
             )
-        )
-        gpu_support.extend({**item, "version": current["version"], "distribution_family": "therock"} for item in current_status)
+            records.append(
+                release_record(
+                    "therock",
+                    current["version"],
+                    observed_at,
+                    platform=platform,
+                    source_ids=[current["source_id"], current_source["id"]],
+                    gpu_support_observations=len(platform_status),
+                    channel="nightly",
+                    **doc_kwargs,
+                )
+            )
+        gpu_support.extend({**item, "version": current["version"], "distribution_family": "therock"} for item in current_by_platform["windows"])
     return merge_version_history(existing, "therock", records, gpu_support, source_records, observed_at), results
 
 

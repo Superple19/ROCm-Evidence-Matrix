@@ -20,7 +20,7 @@ from .source_cache import CachedSourceReader, SourceCache
 from .source_adapter import collection_status, run_source_adapter, utc_now
 from .persistence import atomic_write_json, atomic_write_text
 from .validation import validate_collection_status, validate_compatibility_matrix, validate_documentation_snapshot, validate_extension_catalog, validate_history, validate_legacy_linux, validate_legacy_windows, validate_snapshot, validate_version_history
-from .version_history import collect_therock_version_history, render_version_history
+from .version_history import attach_therock_package_evidence, collect_therock_version_history, render_version_history
 
 
 USER_AGENT = "rocm-evidence-matrix/0.1 (+https://github.com/Superple19/rocm-evidence-matrix)"
@@ -248,10 +248,14 @@ def normalize_therock_sources(args, config, source_reader, observed_at, status_o
     version_config = config.get("version_history_sources", {}).get("therock")
     if version_config:
         version_history_path = getattr(args, "version_history_output", "data/version-history.json")
+        current_status = {
+            "windows": documentation.get("platforms", {}).get("windows", {}).get("therock_status", documentation["therock_windows_status"]),
+            "linux": documentation.get("platforms", {}).get("linux", {}).get("therock_status", []),
+        }
         version_history, version_results = collect_therock_version_history(
             version_config,
             source_reader,
-            documentation["therock_windows_status"],
+            current_status,
             existing=read_json(version_history_path),
             observed_at=observed_at,
         )
@@ -322,6 +326,14 @@ def normalize_therock_sources(args, config, source_reader, observed_at, status_o
         validate_history(history)
         write_json(history, args.history_output)
         print(f"Wrote {args.history_output}")
+        if version_config:
+            version_history_path = getattr(args, "version_history_output", "data/version-history.json")
+            existing_version_history = read_json(version_history_path)
+            if existing_version_history is not None:
+                attach_therock_package_evidence(existing_version_history, package_snapshots, history)
+                validate_version_history(existing_version_history)
+                write_json(existing_version_history, version_history_path)
+                print(f"Updated {version_history_path} with package evidence")
 
     if successful_sources:
         extension_path = auxiliary_paths(args)
@@ -651,6 +663,13 @@ def build_outputs(args):
         validate_history(history)
         write_json(history, args.history_output)
         print(f"Updated {args.history_output} with normalized evidence")
+    version_history = read_json(args.version_history_output)
+    if version_history is not None:
+        _, package_snapshots = load_package_snapshots(args.output_dir)
+        attach_therock_package_evidence(version_history, package_snapshots, history)
+        validate_version_history(version_history)
+        write_json(version_history, args.version_history_output)
+        print(f"Updated {args.version_history_output} with package evidence")
     render_outputs(args)
 
 
