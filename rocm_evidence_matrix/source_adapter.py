@@ -31,11 +31,14 @@ def run_source_adapter(source, collect, observed_at=None):
     }
 
 
-def collection_status(family, started_at, results):
-    return {
+def collection_status(family, started_at, results, *, run_id=None):
+    payload = {
         "schema_version": 1,
         "distribution_family": family,
         "started_at": started_at,
         "completed_at": utc_now(),
         "results": sorted(results, key=lambda item: item["source_id"]),
     }
+    if run_id is not None:
+        payload["run_id"] = run_id
+    return payload

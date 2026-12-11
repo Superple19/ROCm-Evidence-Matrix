@@ -235,6 +235,154 @@ class CollectionCommandTests(unittest.TestCase):
             self.assertEqual(seen_sources, ["stable", "nightly"])
             self.assertFalse((root / "snapshots" / "staging.json").exists())
 
+    def test_partial_collection_failure_propagates_unknown_across_offline_build(self):
+        import json
+        from rocm_evidence_matrix.collect import build_outputs
+
+        documentation = {
+            "schema_version": 2,
+            "last_observed_at": "2026-12-11T00:00:00Z",
+            "sources": {},
+            "products": [],
+            "platforms": {
+                "windows": {"release_support": [], "therock_status": []},
+                "linux": {"release_support": [], "therock_status": []},
+            },
+            "framework_compatibility": [],
+        }
+        existing_obs = {
+            "schema_version": 1,
+            "generated_at": "2026-12-10T00:00:00Z",
+            "sources": {
+                "packages-stable": {
+                    "id": "packages-stable",
+                    "distribution_family": "therock",
+                    "platform": "windows",
+                    "channel": "stable",
+                    "url": "https://stable.repo.amd.com/rocm/whl-next/",
+                    "observed_at": "2026-12-10T00:00:00Z",
+                    "collection_status": "passed",
+                    "retention": "forever",
+                }
+            },
+            "packages": [
+                {
+                    "id": "therock:windows:stable:torch:2.15.0+rocm10.2.0",
+                    "distribution_family": "therock",
+                    "platform": "windows",
+                    "channel": "stable",
+                    "record_kind": "active",
+                    "availability": "available",
+                    "is_latest": True,
+                    "package_name": "torch",
+                    "version": "2.15.0+rocm10.2.0",
+                    "rocm_version": "10.2.0",
+                    "source_id": "packages-stable",
+                    "first_observed_at": "2026-12-10T00:00:00Z",
+                    "last_observed_at": "2026-12-10T00:00:00Z",
+                    "observed_device_packages": {},
+                    "artifacts": [
+                        {
+                            "filename": "torch-2.15.0+rocm10.2.0-cp312-cp312-win_amd64.whl",
+                            "url": "https://stable.repo.amd.com/rocm/whl-next/torch/torch-2.15.0%2Brocm10.2.0-cp312-cp312-win_amd64.whl",
+                            "sha256": None,
+                            "python_tag": "cp312",
+                            "abi_tag": "cp312",
+                            "platform_tag": "win_amd64",
+                            "availability": "available",
+                            "metadata_status": "not_published",
+                            "metadata": None,
+                        }
+                    ],
+                }
+            ],
+        }
+        sources = [
+            {
+                "id": "stable",
+                "distribution_family": "therock",
+                "channel": "stable",
+                "platform": "windows",
+                "retention": "forever",
+                "url": "https://stable.repo.amd.com/rocm/whl-next/",
+            },
+            {
+                "id": "nightly",
+                "distribution_family": "therock",
+                "channel": "nightly",
+                "platform": "windows",
+                "retention": "rolling",
+                "url": "https://nightly.repo.amd.com/rocm/whl-next/",
+            },
+        ]
+
+        def package_result(source, **kwargs):
+            if source["id"] == "stable":
+                raise OSError("stable index offline")
+            return (
+                {
+                    "schema_version": 1,
+                    "run_id": kwargs.get("run_id"),
+                    "last_observed_at": "2026-12-11T00:00:00Z",
+                    "source": source,
+                    "gfx_targets": [],
+                    "packages": {},
+                },
+                [],
+            )
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "snapshots").mkdir()
+            (root / "documentation.json").write_text(json.dumps(documentation), encoding="utf-8")
+            (root / "package-observations.json").write_text(json.dumps(existing_obs), encoding="utf-8")
+            (root / "version-history.json").write_text(
+                json.dumps({"schema_version": 2, "generated_at": "2026-12-11T00:00:00Z", "sources": {}, "releases": [], "therock_gpu_support": []}),
+                encoding="utf-8",
+            )
+            collect_args = SimpleNamespace(
+                documentation_output=root / "documentation.json",
+                sources=None,
+                output_dir=root / "snapshots",
+                observations_output=root / "package-observations.json",
+                status_output=root / "status.json",
+                cache_dir=root / "cache",
+                source_manifest=root / "source-manifest.json",
+                timeout=1,
+                workers=1,
+                gfx_targets=[],
+            )
+            config = {"documentation_sources": [], "artifact_sources": sources}
+            with patch(
+                "rocm_evidence_matrix.collect.collect_documentation_sources", return_value=(documentation, [])
+            ), patch("rocm_evidence_matrix.collect.collect_source", side_effect=package_result):
+                collect_therock(collect_args, config)
+
+            obs_after_collect = json.loads((root / "package-observations.json").read_text(encoding="utf-8"))
+            self.assertEqual(obs_after_collect["sources"]["packages-stable"]["collection_status"], "failed")
+            self.assertEqual(obs_after_collect["packages"][0]["availability"], "unknown")
+
+            # Now run offline build_outputs and verify failed status persists from status.json!
+            build_args = SimpleNamespace(
+                output_dir=root / "snapshots",
+                documentation_output=root / "documentation.json",
+                observations_output=root / "package-observations.json",
+                version_history_output=root / "version-history.json",
+                status_output=root / "status.json",
+                matrix_output=root / "matrix.json",
+                docs_output=root / "package-availability.md",
+                matrix_docs_output=root / "compatibility-matrix.md",
+                version_history_docs_output=root / "version-history.md",
+                extension_history_output=root / "extension-history.json",
+                extension_catalog_output=root / "extensions" / "catalog.json",
+            )
+            with patch("rocm_evidence_matrix.collect.render_outputs"):
+                build_outputs(build_args)
+
+            obs_after_build = json.loads((root / "package-observations.json").read_text(encoding="utf-8"))
+            self.assertEqual(obs_after_build["sources"]["packages-stable"]["collection_status"], "failed")
+            self.assertEqual(obs_after_build["packages"][0]["availability"], "unknown")
+
 
 if __name__ == "__main__":
     unittest.main()

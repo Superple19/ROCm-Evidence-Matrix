@@ -198,3 +198,11 @@ jobs:
         with:
           name: rocm-matrix-catalog-${{ steps.bundle.outputs.bundle_version }}
           path: ${{ steps.bundle.outputs.output }}
+
+
+      - name: Upload raw upstream response cache
+        if: steps.changes.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rocm-matrix-raw-responses-${{ steps.bundle.outputs.bundle_version }}
+          path: .cache/sources
