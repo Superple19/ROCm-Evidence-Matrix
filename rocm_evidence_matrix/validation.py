@@ -30,7 +30,7 @@ def validate_snapshot(snapshot):
         if not isinstance(artifacts, list):
             raise ValueError(f"Package artifacts must be a list: {package_name}")
         versions = {artifact.get("version") for artifact in artifacts}
-        if len(versions) > 1:
+        if (source.get("retention") == "rolling" or source["channel"] == "nightly") and len(versions) > 1:
             raise ValueError(f"Snapshot contains multiple versions for {package_name}")
         for artifact in artifacts:
             required = {"filename", "version", "python_tag", "abi_tag", "platform_tag", "url"}

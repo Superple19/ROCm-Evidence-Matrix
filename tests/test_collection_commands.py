@@ -41,6 +41,59 @@ class CollectionCommandTests(unittest.TestCase):
         self.assertIn("amd-torch-device-gfx12-0", snapshot["packages"])
         self.assertEqual([item["gfx"] for item in snapshot["gfx_targets"]], ["gfx1201"])
 
+    def test_stable_source_keeps_all_versions_while_nightly_keeps_latest_only(self):
+        root = """
+        <a href="torch/">torch</a>
+        <a href="rocm-sdk-device-gfx1100/">rocm-sdk-device-gfx1100</a>
+        """
+        package_page = {
+            "torch": (
+                '<a href="torch-2.14.0%2Brocm10.2.0-cp312-cp312-win_amd64.whl">a</a>'
+                '<a href="torch-2.15.0%2Brocm10.2.0-cp312-cp312-win_amd64.whl">b</a>'
+            ),
+            "rocm-sdk-device-gfx1100": (
+                '<a href="rocm_sdk_device_gfx1100-10.1.0-py3-none-win_amd64.whl">a</a>'
+                '<a href="rocm_sdk_device_gfx1100-10.2.0-py3-none-win_amd64.whl">b</a>'
+            ),
+        }
+
+        def fetch(url):
+            if url.rstrip("/") == "https://example.test":
+                return root
+            return package_page[url.rstrip("/").rsplit("/", 1)[-1]]
+
+        stable_snapshot, _ = collect_source(
+            {
+                "id": "stable",
+                "channel": "stable",
+                "platform": "windows",
+                "retention": "forever",
+                "url": "https://example.test/",
+            },
+            fetch=fetch,
+            workers=1,
+        )
+        nightly_snapshot, _ = collect_source(
+            {
+                "id": "nightly",
+                "channel": "nightly",
+                "platform": "windows",
+                "retention": "rolling",
+                "url": "https://example.test/",
+            },
+            fetch=fetch,
+            workers=1,
+        )
+
+        self.assertEqual(
+            sorted(item["version"] for item in stable_snapshot["packages"]["torch"]),
+            ["2.14.0+rocm10.2.0", "2.15.0+rocm10.2.0"],
+        )
+        self.assertEqual(
+            [item["version"] for item in nightly_snapshot["packages"]["torch"]],
+            ["2.15.0+rocm10.2.0"],
+        )
+
     def test_parses_distribution_family_commands(self):
         therock = parse_args(["collect", "therock"])
         extensions = parse_args(["collect", "extensions"])

@@ -78,7 +78,10 @@ def collect_source(source, timeout=20, workers=8, requested_gfx=(), framework_co
             all_packages[name] = parse_package_artifacts(html, package_url(index_url, name), name, platform)
 
     all_packages = {name: all_packages[name] for name in sorted(all_packages)}
-    packages = {name: latest_artifacts(artifacts) for name, artifacts in all_packages.items()}
+    if source.get("retention") == "rolling" or source.get("channel") == "nightly":
+        packages = {name: latest_artifacts(artifacts) for name, artifacts in all_packages.items()}
+    else:
+        packages = dict(all_packages)
     packages = {name: packages[name] for name in sorted(packages)}
     target_rows = []
     for gfx in gfx_targets:

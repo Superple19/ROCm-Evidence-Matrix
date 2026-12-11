@@ -164,9 +164,12 @@ def build_package_observations(
             for artifact in record["artifacts"]:
                 artifact["availability"] = "unknown"
         elif sid in passed_source_ids:
-            record["availability"] = "unavailable"
-            for artifact in record["artifacts"]:
-                artifact["availability"] = "unavailable"
+            if record.get("record_kind") == "historical":
+                record["availability"] = "unknown"
+            else:
+                record["availability"] = "unavailable"
+                for artifact in record["artifacts"]:
+                    artifact["availability"] = "unavailable"
 
     for sid in sorted(failed_source_ids):
         if sid in sources:
