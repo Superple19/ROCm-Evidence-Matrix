@@ -17,9 +17,6 @@ htmlcov/
 .tmp/
 .cache/
 
-# Machine-specific GPU verification results
-data/verifications/runtime.json
-data/verifications/hardware.json
-data/verifications/resolver.json
-data/verifications/resolver.jsonl
-data/verifications/local-evidence.json
+# Generated observation datasets and rendered docs (distributed via compressed GitHub Release bundles)
+data/
+docs/generated/

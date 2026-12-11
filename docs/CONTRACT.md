@@ -4,10 +4,10 @@
 - **Additive, backward-compatible changes** (new optional fields that do not break existing required fields or artifact types) increment the individual artifact schema or remain within the current bundle contract version.
 - **Breaking schema changes** (renaming/removing required fields, changing field types such as single tag string to required tag lists, or introducing breaking artifact shapes) **MUST increment `contract_version`** (e.g., `2 -> 3`) and update `manager_compatibility.min` in the bundle manifest so older Managers fail closed cleanly.
 
-## 2. Raw Evidence Retention Policy
-- `data/observations/source-manifest.json` commits every fetched upstream URL's `sha256`, `etag`, `last_modified`, `observed_at`, and `encoding` to Git.
-- Raw response bodies are stored content-addressed under `.cache/sources/<sha256>`.
-- In CI (`catalog-publisher.yml`), `.cache/sources/` MUST be uploaded as a workflow artifact alongside the release bundle so raw upstream responses remain independently verifiable against `source-manifest.json` after the CI run ends.
+## 2. Distribution & Raw Evidence Retention Policy
+- **Git Repository**: Tracks source code, specifications (`docs/SPECIFICATION.md`, `docs/architecture.md`, `docs/CONTRACT.md`), JSON Schemas, `config/sources.json`, CI workflows, tests, and audit scripts. Generated observation datasets (`data/`, `docs/generated/`) are **not** committed to Git (uncompressed full-index JSON exceeds GitHub's 100 MiB file limit).
+- **GitHub Releases**: Immutable `ZIP_DEFLATED` catalog bundles (`dist/rocm-matrix-catalog-YYYY.MM.DD.zip`) are published as GitHub Release assets. `catalog-publisher.yml` seeds prior Stable append-only history from the latest Release bundle before each run.
+- **Raw Evidence Retention**: `data/observations/source-manifest.json` (packaged inside every Release bundle) records every fetched URL's `sha256`, `etag`, `last_modified`, `observed_at`, and `encoding`. Raw response bodies under `.cache/sources/<sha256>` are uploaded as a GitHub Actions workflow artifact alongside each published Release bundle so responses remain independently verifiable after CI completes.
 
 ## 3. Collection Run Binding (`run_id`)
 - Every collection run assigns a `run_id` recorded in `data/therock/status.json`, each written snapshot (`data/therock/snapshots/<id>.json`), and links `snapshot_sha256` and `root_response_sha256`.

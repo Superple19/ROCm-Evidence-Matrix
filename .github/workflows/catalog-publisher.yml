@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: "Commit generated data and publish a Release asset"
+        description: "Publish a GitHub Release catalog bundle asset"
         required: false
         default: true
         type: boolean
@@ -39,6 +39,29 @@ jobs:
       - name: Install project
         run: uv sync --locked
 
+      - name: Seed prior Stable history from latest Release bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .tmp/previous-release
+          if gh release download --pattern "rocm-matrix-catalog-*.zip" --dir .tmp/previous-release >/dev/null 2>&1; then
+            bundle="$(ls -1 .tmp/previous-release/rocm-matrix-catalog-*.zip | head -n 1)"
+            uv run --locked rocm-matrix verify-bundle "$bundle"
+            uv run --locked python - "$bundle" <<'PY'
+          import sys, zipfile
+          from pathlib import Path
+          with zipfile.ZipFile(sys.argv[1]) as zf:
+              for name in zf.namelist():
+                  if name.startswith("data/"):
+                      target = Path(name)
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      target.write_bytes(zf.read(name))
+          print("Seeded data/ from previous release bundle:", sys.argv[1])
+          PY
+          else
+            echo "No previous Release bundle found; starting fresh."
+          fi
+
       - name: Capture semantic baseline
         id: baseline
         shell: bash
@@ -52,10 +75,12 @@ jobs:
           VOLATILE_KEYS = {
               "cache_age_seconds",
               "checked_at",
+              "completed_at",
               "fetched_at",
               "generated_at",
               "last_observed_at",
               "observed_at",
+              "run_id",
               "source_status",
               "started_at",
           }
@@ -68,8 +93,7 @@ jobs:
               return value
 
           digest = hashlib.sha256()
-          paths = sorted(Path("data").rglob("*.json"))
-          for path in paths:
+          for path in sorted(Path("data").rglob("*.json")):
               digest.update(path.as_posix().encode("utf-8"))
               digest.update(json.dumps(scrub(json.loads(path.read_text(encoding="utf-8"))), sort_keys=True, separators=(",", ":")).encode("utf-8"))
           Path(os.environ["GITHUB_OUTPUT"]).write_text(f"fingerprint={digest.hexdigest()}\n", encoding="utf-8")
@@ -103,10 +127,12 @@ jobs:
           VOLATILE_KEYS = {
               "cache_age_seconds",
               "checked_at",
+              "completed_at",
               "fetched_at",
               "generated_at",
               "last_observed_at",
               "observed_at",
+              "run_id",
               "source_status",
               "started_at",
           }
@@ -119,8 +145,7 @@ jobs:
               return value
 
           digest = hashlib.sha256()
-          paths = sorted(Path("data").rglob("*.json"))
-          for path in paths:
+          for path in sorted(Path("data").rglob("*.json")):
               digest.update(path.as_posix().encode("utf-8"))
               digest.update(json.dumps(scrub(json.loads(path.read_text(encoding="utf-8"))), sort_keys=True, separators=(",", ":")).encode("utf-8"))
           current = digest.hexdigest()
@@ -148,18 +173,6 @@ jobs:
             echo "bundle_version=$bundle_version"
             echo "release_tag=$release_tag"
           } >> "$GITHUB_OUTPUT"
-
-      - name: Commit generated data
-        if: steps.changes.outputs.changed == 'true' && env.PUBLISH == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data docs/generated
-          git diff --cached --quiet && exit 0
-          git commit -m "data: refresh Matrix catalog"
-          git push origin HEAD:main
 
       - name: Build and verify release bundle
         if: steps.changes.outputs.changed == 'true'
@@ -190,7 +203,7 @@ jobs:
             "${{ steps.bundle.outputs.output }}" \
             --target "${{ steps.bundle.outputs.matrix_commit }}" \
             --title "ROCm Matrix catalog ${{ steps.bundle.outputs.bundle_version }}" \
-            --notes "Validated immutable Matrix catalog bundle for ${{ steps.bundle.outputs.bundle_version }}."
+            --notes "Validated immutable Contract v2 Matrix catalog bundle for ${{ steps.bundle.outputs.bundle_version }}."
 
       - name: Upload bundle artifact
         if: steps.changes.outputs.changed == 'true'
@@ -198,7 +211,6 @@ jobs:
         with:
           name: rocm-matrix-catalog-${{ steps.bundle.outputs.bundle_version }}
           path: ${{ steps.bundle.outputs.output }}
-
 
       - name: Upload raw upstream response cache
         if: steps.changes.outputs.changed == 'true'
