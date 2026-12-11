@@ -19,7 +19,22 @@ from .render import write_rendered_document
 from .source_cache import CachedSourceReader, SourceCache
 from .source_adapter import collection_status, run_source_adapter, utc_now
 from .persistence import atomic_write_json, atomic_write_text
-from .validation import validate_collection_status, validate_compatibility_matrix, validate_documentation_snapshot, validate_extension_catalog, validate_history, validate_legacy_linux, validate_legacy_windows, validate_snapshot, validate_version_history
+from .v2 import build_package_observations, build_v2_documentation, build_v2_matrix, build_v2_version_history, write_v2_catalog
+from .validation import (
+    validate_collection_status,
+    validate_compatibility_matrix,
+    validate_documentation_snapshot,
+    validate_extension_catalog,
+    validate_history,
+    validate_legacy_linux,
+    validate_legacy_windows,
+    validate_package_observations,
+    validate_snapshot,
+    validate_v2_compatibility_matrix,
+    validate_v2_documentation_snapshot,
+    validate_v2_version_history,
+    validate_version_history,
+)
 from .version_history import attach_therock_package_evidence, collect_therock_version_history, render_version_history
 
 
@@ -191,6 +206,7 @@ def parse_args(argv=None):
     bundle.add_argument("--matrix-commit")
     bundle.add_argument("--generated-at")
     bundle.add_argument("--manager-min", default="0.1.0")
+    bundle.add_argument("--contract-version", type=int, choices=(1, 2), default=1)
     verify = commands.add_parser("verify-bundle", help="Verify a catalog bundle manifest, paths, and artifact digests.")
     verify.add_argument("bundle_path")
     check = commands.add_parser("check", help="Validate committed evidence and generated documentation without network access.")
@@ -670,7 +686,46 @@ def build_outputs(args):
         validate_version_history(version_history)
         write_json(version_history, args.version_history_output)
         print(f"Updated {args.version_history_output} with package evidence")
+    _write_v2_outputs(args, observed_at)
     render_outputs(args)
+
+
+def _write_v2_outputs(args, observed_at):
+    v2_dir = Path(args.matrix_output).parent / "v2"
+    _, raw_snapshots = load_package_snapshots(args.output_dir)
+    package_snapshots = [snap for snap in raw_snapshots if snap is not None]
+    passed_source_ids = {f"packages-{snap['source']['id']}" for snap in package_snapshots}
+    obs_path = v2_dir / "package-observations.json"
+    observations = build_package_observations(
+        read_json(obs_path),
+        package_snapshots,
+        passed_source_ids,
+        observed_at,
+    )
+    validate_package_observations(observations)
+    write_json(observations, obs_path)
+    print(f"Wrote {obs_path}")
+
+    matrix_v1 = read_json(args.matrix_output)
+    if matrix_v1 is not None:
+        matrix_v2 = build_v2_matrix(matrix_v1)
+        validate_v2_compatibility_matrix(matrix_v2)
+        write_json(matrix_v2, v2_dir / "matrix.json")
+        print(f"Wrote {v2_dir / 'matrix.json'}")
+
+    doc_v1 = read_json(args.documentation_output)
+    if doc_v1 is not None:
+        doc_v2 = build_v2_documentation(doc_v1)
+        validate_v2_documentation_snapshot(doc_v2)
+        write_json(doc_v2, v2_dir / "documentation.json")
+        print(f"Wrote {v2_dir / 'documentation.json'}")
+
+    vh_v1 = read_json(args.version_history_output)
+    if vh_v1 is not None:
+        vh_v2 = build_v2_version_history(vh_v1)
+        validate_v2_version_history(vh_v2)
+        write_json(vh_v2, v2_dir / "version-history.json")
+        print(f"Wrote {v2_dir / 'version-history.json'}")
 
 
 def main(argv=None):
@@ -680,10 +735,12 @@ def main(argv=None):
         return
     if args.command == "catalog":
         print(f"Wrote {write_catalog(args.root, args.output)}")
+        if (Path(args.root) / "data" / "v2").is_dir():
+            print(f"Wrote {write_v2_catalog(args.root)}")
         return
     if args.command == "bundle":
         print(
-            f"Wrote {build_bundle(args.root, args.output, bundle_version=args.bundle_version, matrix_commit=args.matrix_commit, generated_at=args.generated_at, manager_min=args.manager_min)}"
+            f"Wrote {build_bundle(args.root, args.output, bundle_version=args.bundle_version, matrix_commit=args.matrix_commit, generated_at=args.generated_at, manager_min=args.manager_min, contract_version=args.contract_version)}"
         )
         return
     if args.command == "verify-bundle":

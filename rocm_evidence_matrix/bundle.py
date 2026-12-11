@@ -15,11 +15,24 @@ from jsonschema import FormatChecker
 from jsonschema.validators import validator_for
 
 from .catalog import REQUIRED_ARTIFACT_IDS as REQUIRED_CATALOG_ARTIFACT_IDS
+from .v2 import V2_REQUIRED_ARTIFACT_IDS
 
 
 BUNDLE_MANIFEST_SCHEMA = "schemas/catalog-bundle.schema.json"
+BUNDLE_MANIFEST_SCHEMAS = {
+    1: "schemas/catalog-bundle.schema.json",
+    2: "schemas/catalog-bundle-v2.schema.json",
+}
+CATALOG_PATHS = {
+    1: "data/catalog.json",
+    2: "data/v2/catalog.json",
+}
 CONTRACT_VERSION = 1
 REQUIRED_ARTIFACT_IDS = {"catalog", *REQUIRED_CATALOG_ARTIFACT_IDS}
+REQUIRED_ARTIFACT_IDS_BY_CONTRACT = {
+    1: {"catalog", *REQUIRED_CATALOG_ARTIFACT_IDS},
+    2: {"catalog", *V2_REQUIRED_ARTIFACT_IDS},
+}
 _COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 _BUNDLE_VERSION_RE = re.compile(r"^\d{4}\.\d{2}\.\d{2}$")
 
@@ -55,25 +68,30 @@ def _sha256(value):
     return hashlib.sha256(value).hexdigest()
 
 
-def _source_artifacts(root):
+def _source_artifacts(root, contract_version=CONTRACT_VERSION):
+    if contract_version not in CATALOG_PATHS:
+        raise BundleError(f"unsupported bundle contract: {contract_version!r}")
+    catalog_rel = CATALOG_PATHS[contract_version]
+    manifest_schema_rel = BUNDLE_MANIFEST_SCHEMAS[contract_version]
+    required_ids = REQUIRED_ARTIFACT_IDS_BY_CONTRACT[contract_version]
     root = Path(root).resolve()
-    catalog = _read_json(root / "data" / "catalog.json")
+    catalog = _read_json(root / Path(catalog_rel))
     entries = catalog.get("artifacts")
     if not isinstance(entries, list):
-        raise BundleError("data/catalog.json has no artifact list")
+        raise BundleError(f"{catalog_rel} has no artifact list")
 
     artifacts = [
         {
             "id": "catalog",
-            "path": "data/catalog.json",
-            "schema_version": int(catalog.get("schema_version", 1)),
+            "path": catalog_rel,
+            "schema_version": int(catalog.get("schema_version", contract_version)),
         }
     ]
     seen_ids = {"catalog"}
-    seen_paths = {"data/catalog.json"}
+    seen_paths = {catalog_rel}
     for entry in entries:
         if not isinstance(entry, dict):
-            raise BundleError("data/catalog.json contains an invalid artifact")
+            raise BundleError(f"{catalog_rel} contains an invalid artifact")
         artifact_id = entry.get("id")
         relative = _member_path(entry.get("path"))
         schema_version = entry.get("schema_version")
@@ -87,8 +105,8 @@ def _source_artifacts(root):
         seen_paths.add(relative)
         artifacts.append({"id": artifact_id, "path": relative, "schema_version": schema_version})
 
-    if not REQUIRED_ARTIFACT_IDS.issubset(seen_ids):
-        missing = sorted(REQUIRED_ARTIFACT_IDS - seen_ids)
+    if not required_ids.issubset(seen_ids):
+        missing = sorted(required_ids - seen_ids)
         raise BundleError(f"catalog is missing required bundle artifacts: {', '.join(missing)}")
 
     for path in sorted((root / "schemas").glob("*.json")):
@@ -97,8 +115,8 @@ def _source_artifacts(root):
             artifacts.append({"id": f"schema:{path.stem}", "path": relative, "schema_version": 1})
             seen_paths.add(relative)
 
-    if BUNDLE_MANIFEST_SCHEMA not in seen_paths:
-        raise BundleError(f"missing bundle manifest schema: {BUNDLE_MANIFEST_SCHEMA}")
+    if manifest_schema_rel not in seen_paths:
+        raise BundleError(f"missing bundle manifest schema: {manifest_schema_rel}")
     return root, sorted(artifacts, key=lambda item: item["path"])
 
 
@@ -151,7 +169,7 @@ def _bundle_version(value, generated_at):
     return value
 
 
-def _manifest(root, artifacts, *, bundle_version, matrix_commit, generated_at, manager_min):
+def _manifest(root, artifacts, *, bundle_version, matrix_commit, generated_at, manager_min, contract_version=CONTRACT_VERSION):
     manifest_artifacts = []
     for entry in artifacts:
         path = _artifact_path(root, entry["path"])
@@ -166,7 +184,7 @@ def _manifest(root, artifacts, *, bundle_version, matrix_commit, generated_at, m
         )
     return {
         "bundle_version": _bundle_version(bundle_version, generated_at),
-        "contract_version": CONTRACT_VERSION,
+        "contract_version": contract_version,
         "matrix_commit": matrix_commit,
         "generated_at": generated_at,
         "artifacts": manifest_artifacts,
@@ -187,7 +205,7 @@ def _validate_manifest(manifest, schema):
         error = errors[0]
         location = ".".join(str(item) for item in error.path) or "$"
         raise BundleError(f"manifest validation failed at {location}: {error.message}")
-    if manifest.get("contract_version") != CONTRACT_VERSION:
+    if manifest.get("contract_version") not in BUNDLE_MANIFEST_SCHEMAS:
         raise BundleError(f"unsupported bundle contract: {manifest.get('contract_version')!r}")
 
 
@@ -199,11 +217,19 @@ def verify_bundle(path):
             if len(names) != len(set(names)):
                 raise BundleError("bundle contains duplicate entries")
             safe_names = {_member_path(name) for name in names}
-            if "manifest.json" not in safe_names or BUNDLE_MANIFEST_SCHEMA not in safe_names:
+            if "manifest.json" not in safe_names:
                 raise BundleError("bundle is missing manifest.json or its schema")
             manifest = json.loads(archive.read("manifest.json").decode("utf-8"))
-            schema = json.loads(archive.read(BUNDLE_MANIFEST_SCHEMA).decode("utf-8"))
-            if not isinstance(manifest, dict) or not isinstance(schema, dict):
+            if not isinstance(manifest, dict):
+                raise BundleError("bundle manifest and schema must be JSON objects")
+            contract_version = manifest.get("contract_version")
+            if not isinstance(contract_version, int) or contract_version not in BUNDLE_MANIFEST_SCHEMAS:
+                raise BundleError("bundle is missing manifest.json or its schema")
+            manifest_schema_rel = BUNDLE_MANIFEST_SCHEMAS[contract_version]
+            if manifest_schema_rel not in safe_names:
+                raise BundleError("bundle is missing manifest.json or its schema")
+            schema = json.loads(archive.read(manifest_schema_rel).decode("utf-8"))
+            if not isinstance(schema, dict):
                 raise BundleError("bundle manifest and schema must be JSON objects")
             _validate_manifest(manifest, schema)
             artifacts = manifest.get("artifacts", [])
@@ -216,7 +242,8 @@ def verify_bundle(path):
             expected_names = {"manifest.json", *artifact_paths}
             if safe_names != expected_names:
                 raise BundleError("bundle entries do not match manifest artifacts")
-            if not REQUIRED_ARTIFACT_IDS.issubset(set(artifact_ids)):
+            required_ids = REQUIRED_ARTIFACT_IDS_BY_CONTRACT[contract_version]
+            if not required_ids.issubset(set(artifact_ids)):
                 raise BundleError("manifest is missing required bundle artifacts")
             for item in artifacts:
                 relative = _member_path(item["path"])
@@ -236,8 +263,9 @@ def build_bundle(
     matrix_commit=None,
     generated_at=None,
     manager_min="0.1.0",
+    contract_version=CONTRACT_VERSION,
 ):
-    root, artifacts = _source_artifacts(root)
+    root, artifacts = _source_artifacts(root, contract_version=contract_version)
     matrix_commit = _matrix_commit(root, matrix_commit)
     generated_at = _timestamp(root, generated_at, matrix_commit)
     manifest = _manifest(
@@ -247,6 +275,7 @@ def build_bundle(
         matrix_commit=matrix_commit,
         generated_at=generated_at,
         manager_min=manager_min,
+        contract_version=contract_version,
     )
     output = Path(output).expanduser()
     output.parent.mkdir(parents=True, exist_ok=True)

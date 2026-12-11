@@ -14,6 +14,7 @@ from .matrix_render import render_compatibility_matrix
 from .paths import LEGACY_LINUX, LEGACY_LINUX_DOC, LEGACY_STATUS, LEGACY_WINDOWS, LEGACY_WINDOWS_DOC, THEROCK_SNAPSHOTS, THEROCK_STATUS, first_existing
 from .profile import validate_profile
 from .render import render_snapshots
+from .v2 import V2_REQUIRED_ARTIFACT_IDS, build_v2_catalog
 from .validation import (
     validate_compatibility_matrix,
     validate_collection_status,
@@ -24,8 +25,12 @@ from .validation import (
     validate_history,
     validate_legacy_linux,
     validate_legacy_windows,
+    validate_package_observations,
     validate_snapshot,
     validate_source_manifest,
+    validate_v2_compatibility_matrix,
+    validate_v2_documentation_snapshot,
+    validate_v2_version_history,
     validate_version_history,
 )
 from .version_history import render_version_history
@@ -33,17 +38,21 @@ from .version_history import render_version_history
 
 SCHEMA_VALIDATORS = {
     "compatibility-matrix.schema.json": validate_compatibility_matrix,
+    "compatibility-matrix-v2.schema.json": validate_v2_compatibility_matrix,
     "collection-status.schema.json": validate_collection_status,
     "documentation-snapshot.schema.json": validate_documentation_snapshot,
+    "documentation-snapshot-v2.schema.json": validate_v2_documentation_snapshot,
     "extension-history.schema.json": validate_extension_history,
     "extension-catalog.schema.json": validate_extension_catalog,
     "extension-snapshot.schema.json": validate_extension_snapshot,
     "history.schema.json": validate_history,
     "legacy-linux.schema.json": validate_legacy_linux,
     "legacy-windows.schema.json": validate_legacy_windows,
+    "package-observations.schema.json": validate_package_observations,
     "package-snapshot.schema.json": validate_snapshot,
     "source-manifest.schema.json": validate_source_manifest,
     "version-history.schema.json": validate_version_history,
+    "version-history-v2.schema.json": validate_v2_version_history,
     "profile.schema.json": validate_profile,
 }
 
@@ -101,6 +110,38 @@ def validate_catalog(root: str | Path):
         validate_json_schema(value, schema_path)
         if value.get("schema_version") != artifact["schema_version"]:
             raise ValueError(f"Schema version mismatch: {artifact['id']}")
+        validator(value)
+
+
+def validate_v2_catalog(root: str | Path):
+    root = Path(root)
+    catalog_path = root / "data" / "v2" / "catalog.json"
+    if not catalog_path.exists():
+        return
+    catalog = read_json(catalog_path)
+    validate_json_schema(catalog, root / "schemas" / "catalog-v2.schema.json")
+    artifact_ids = [artifact["id"] for artifact in catalog["artifacts"]]
+    artifact_paths = [artifact["path"] for artifact in catalog["artifacts"]]
+    if len(artifact_ids) != len(set(artifact_ids)) or len(artifact_paths) != len(set(artifact_paths)):
+        raise ValueError("Contract v2 catalog contains duplicate artifact IDs or paths")
+    missing = sorted(V2_REQUIRED_ARTIFACT_IDS - set(artifact_ids))
+    if missing:
+        raise ValueError(f"Contract v2 catalog is missing required artifacts: {', '.join(missing)}")
+    expected = build_v2_catalog(root)
+    if catalog.get("artifacts") != expected["artifacts"] or catalog.get("dimensions") != expected["dimensions"]:
+        raise ValueError("Contract v2 catalog is stale; run rocm-matrix catalog")
+    for artifact in catalog["artifacts"]:
+        data_path = root / artifact["path"]
+        schema_path = root / artifact["schema"]
+        if not data_path.exists() or not schema_path.exists():
+            raise ValueError(f"Contract v2 catalog entry points to a missing file: {artifact['id']}")
+        validator = SCHEMA_VALIDATORS.get(schema_path.name)
+        if validator is None:
+            raise ValueError(f"No validator registered for {schema_path.name}")
+        value = read_json(data_path)
+        validate_json_schema(value, schema_path)
+        if value.get("schema_version") != artifact["schema_version"]:
+            raise ValueError(f"Contract v2 schema version mismatch: {artifact['id']}")
         validator(value)
 
 
@@ -186,6 +227,7 @@ def run_check(root="."):
     checks = (
         ("schema files", lambda: validate_schema_files(root)),
         ("catalog and catalog artifacts", lambda: validate_catalog(root)),
+        ("contract v2 catalog and artifacts", lambda: validate_v2_catalog(root)),
         ("standalone evidence", lambda: validate_standalone_data(root)),
         ("profiles", lambda: validate_profiles(root)),
         ("generated documents", lambda: validate_generated_documents(root)),
