@@ -17,9 +17,23 @@ def build_compatibility_matrix(documentation, package_snapshots):
     products_by_gfx = {}
     for product in documentation["products"]:
         products_by_gfx.setdefault(product["gfx"], []).append(product["name"])
-    windows_evidence = documentation.get("platforms", {}).get("windows", {})
-    release_by_gfx = {item["gfx"]: item for item in windows_evidence.get("release_support", documentation.get("windows_release_support", []))}
-    therock_by_gfx = {item["gfx"]: item for item in windows_evidence.get("therock_status", documentation.get("therock_windows_status", []))}
+    doc_platforms = documentation.get("platforms", {})
+    windows_evidence = doc_platforms.get("windows", {})
+    linux_evidence = doc_platforms.get("linux", {})
+    release_by_platform = {
+        "windows": {
+            item["gfx"]: item
+            for item in windows_evidence.get("release_support", documentation.get("windows_release_support", []))
+        },
+        "linux": {item["gfx"]: item for item in linux_evidence.get("release_support", [])},
+    }
+    therock_by_platform = {
+        "windows": {
+            item["gfx"]: item
+            for item in windows_evidence.get("therock_status", documentation.get("therock_windows_status", []))
+        },
+        "linux": {item["gfx"]: item for item in linux_evidence.get("therock_status", [])},
+    }
     packages_by_platform = {}
     for snapshot in package_snapshots:
         source = snapshot["source"]
@@ -28,7 +42,9 @@ def build_compatibility_matrix(documentation, package_snapshots):
             raise ValueError(f"Package snapshot has no supported platform: {source.get('id', 'unknown')}")
         packages_by_platform.setdefault(platform, {})[source["channel"]] = snapshot
 
-    targets = set(products_by_gfx) | set(release_by_gfx) | set(therock_by_gfx)
+    targets = set(products_by_gfx)
+    for mapping in (*release_by_platform.values(), *therock_by_platform.values()):
+        targets.update(mapping)
     for snapshot in package_snapshots:
         targets.update(item["gfx"] for item in snapshot["gfx_targets"])
 
@@ -62,26 +78,26 @@ def build_compatibility_matrix(documentation, package_snapshots):
                 }
             platform_channels[platform] = channels
         windows_channels = platform_channels.get("windows", {})
-        platform_evidence = {
-            platform: {"package_channels": channels}
-            for platform, channels in platform_channels.items()
-        }
+        platform_evidence = {}
+        for platform in sorted(
+            set(platform_channels)
+            | {p for p in ("windows", "linux") if gfx in release_by_platform[p] or gfx in therock_by_platform[p]}
+        ):
+            entry = {"package_channels": platform_channels.get(platform, {})}
+            if platform in release_by_platform:
+                entry["release_support"] = release_by_platform[platform].get(gfx)
+                entry["therock_status"] = therock_by_platform[platform].get(gfx)
+            platform_evidence[platform] = entry
         row = {
             "gfx": gfx,
             "products": sorted(products_by_gfx.get(gfx, [])),
             "platforms": platform_evidence,
         }
-        if "windows" in platform_channels:
-            platform_evidence["windows"].update(
-                {
-                    "release_support": release_by_gfx.get(gfx),
-                    "therock_status": therock_by_gfx.get(gfx),
-                }
-            )
+        if "windows" in platform_evidence:
             row.update(
                 {
-                    "windows_release_support": release_by_gfx.get(gfx),
-                    "therock_windows_status": therock_by_gfx.get(gfx),
+                    "windows_release_support": release_by_platform["windows"].get(gfx),
+                    "therock_windows_status": therock_by_platform["windows"].get(gfx),
                     "package_channels": windows_channels,
                 }
             )

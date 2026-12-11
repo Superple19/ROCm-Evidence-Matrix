@@ -56,7 +56,7 @@ def validate_snapshot(snapshot):
         raise ValueError("gfx_targets must be a list")
     for target in gfx_targets:
         expected_names = list(package_names_for_target(target["gfx"], packages))
-        if len(expected_names) < 2:
+        if not expected_names:
             raise ValueError(f"Missing device packages for {target['gfx']}")
         if target["device_packages"] != expected_names:
             raise ValueError(f"Unexpected device package names for {target['gfx']}")
@@ -231,6 +231,12 @@ def validate_documentation_snapshot(snapshot):
         raise ValueError("Windows release support must match the platform evidence group")
     if windows.get("therock_status", snapshot["therock_windows_status"]) != snapshot["therock_windows_status"]:
         raise ValueError("TheRock Windows status must match the platform evidence group")
+    linux = platforms.get("linux", {})
+    for item in linux.get("therock_status", []):
+        if item.get("source_id") not in source_ids:
+            raise ValueError("Unknown source id in linux therock_status")
+        if not item.get("gfx", "").startswith("gfx"):
+            raise ValueError("Invalid GFX target in linux therock_status")
 
 
 def validate_compatibility_matrix(matrix):
@@ -338,13 +344,17 @@ def validate_history(history):
             raise ValueError(f"Unavailable artifact has available evidence status: {candidate['id']}")
         if not candidate["python_tags"]:
             raise ValueError(f"Missing Python tags for {candidate['id']}")
-        key = (candidate["distribution_family"], candidate["platform"], candidate["channel"])
-        version = version_key(candidate["rocm_version"])
-        if key not in latest or version > latest[key]:
-            latest[key] = version
+        if candidate["distribution_family"] != "legacy":
+            key = (candidate["distribution_family"], candidate["platform"], candidate["channel"])
+            version = version_key(candidate["rocm_version"])
+            if key not in latest or version > latest[key]:
+                latest[key] = version
     for candidate in history.get("candidates", []):
-        key = (candidate["distribution_family"], candidate["platform"], candidate["channel"])
-        expected = "current" if version_key(candidate["rocm_version"]) == latest[key] else "historical"
+        if candidate["distribution_family"] == "legacy":
+            expected = "historical"
+        else:
+            key = (candidate["distribution_family"], candidate["platform"], candidate["channel"])
+            expected = "current" if version_key(candidate["rocm_version"]) == latest[key] else "historical"
         if candidate["lifecycle"] != expected:
             raise ValueError(f"Incorrect lifecycle for {candidate['id']}")
 
@@ -481,12 +491,16 @@ def validate_version_history(document):
             raise ValueError(f"Unknown version history source: {release['id']}")
         if not release["first_observed_at"].endswith("Z") or not release["last_observed_at"].endswith("Z"):
             raise ValueError(f"Invalid version history observation time: {release['id']}")
-        family = (release["distribution_family"], release["platform"], release["channel"])
-        version = version_key(release["version"])
-        if family not in latest or version > latest[family]:
-            latest[family] = version
+        if release["distribution_family"] != "legacy":
+            family = (release["distribution_family"], release["platform"], release["channel"])
+            version = version_key(release["version"])
+            if family not in latest or version > latest[family]:
+                latest[family] = version
     for release in document.get("releases", []):
-        expected = "current" if version_key(release["version"]) == latest[(release["distribution_family"], release["platform"], release["channel"])] else "historical"
+        if release["distribution_family"] == "legacy":
+            expected = "historical"
+        else:
+            expected = "current" if version_key(release["version"]) == latest[(release["distribution_family"], release["platform"], release["channel"])] else "historical"
         if release["lifecycle"] != expected:
             raise ValueError(f"Incorrect version lifecycle: {release['id']}")
     seen_gpu = set()

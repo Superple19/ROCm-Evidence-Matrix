@@ -92,6 +92,37 @@ class DocumentationTests(unittest.TestCase):
         self.assertFalse(by_gfx["gfx1201"]["sanity_tested"])
         self.assertTrue(by_gfx["gfx1152"]["release_ready"])
 
+    def test_parses_therock_linux_and_windows_status(self):
+        markdown = """
+## ROCm on Linux
+
+### AMD Instinct - Linux
+
+| Architecture | LLVM target | Build Passing | Sanity Tested | Release Ready |
+| --- | --- | --- | --- | --- |
+| **CDNA3** | **gfx942** | ✅ | ✅ | ✅ |
+
+### Architecture-independent - Linux
+
+| Architecture | LLVM target | Build Passing | Sanity Tested | Release Ready |
+| --- | --- | --- | --- | --- |
+| GPU-Generic | amdgcnspirv | | | |
+
+## ROCm on Windows
+
+### AMD Radeon - Windows
+
+| Architecture | LLVM target | Build Passing | Sanity Tested | Release Ready |
+| --- | --- | --- | --- | --- |
+| **RDNA3** | **gfx1100** | ✅ | ✅ | ✅ |
+"""
+        from rocm_evidence_matrix.documentation import parse_therock_status
+
+        status = parse_therock_status(markdown, "therock-supported-gpus")
+        self.assertEqual([item["gfx"] for item in status["linux"]], ["gfx942"])
+        self.assertTrue(status["linux"][0]["release_ready"])
+        self.assertEqual([item["gfx"] for item in status["windows"]], ["gfx1100"])
+
     def test_rejects_changed_therock_status_headers(self):
         markdown = (FIXTURES / "supported-gpus.md").read_text(encoding="utf-8")
         markdown = markdown.replace("| Architecture | LLVM target | Build Passing | Sanity Tested | Release Ready |", "| Architecture | LLVM target | Build Status | Sanity Tested | Release Ready |")

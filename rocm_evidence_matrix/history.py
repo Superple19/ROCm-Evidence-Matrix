@@ -184,13 +184,23 @@ def normalize_artifact_evidence(candidate):
 
 
 def attach_therock_documentation_evidence(history, documentation):
-    statuses = documentation.get("therock_windows_status", []) if documentation else []
-    by_gfx = {}
-    for item in statuses:
-        by_gfx.setdefault(item.get("gfx"), []).append(item)
+    if not documentation:
+        return history
+    platforms = documentation.get("platforms", {})
+    by_platform_gfx = {
+        "windows": {},
+        "linux": {},
+    }
+    windows_statuses = platforms.get("windows", {}).get("therock_status", documentation.get("therock_windows_status", []))
+    for item in windows_statuses:
+        by_platform_gfx["windows"].setdefault(item.get("gfx"), []).append(item)
+    for item in platforms.get("linux", {}).get("therock_status", []):
+        by_platform_gfx["linux"].setdefault(item.get("gfx"), []).append(item)
     for candidate in history.get("candidates", []):
-        if candidate.get("distribution_family") != "therock" or candidate.get("platform") != "windows":
+        platform = candidate.get("platform")
+        if candidate.get("distribution_family") != "therock" or platform not in by_platform_gfx:
             continue
+        by_gfx = by_platform_gfx[platform]
         refs = sorted({item["source_id"] for gfx in candidate.get("gfx_targets", []) for item in by_gfx.get(gfx, []) if item.get("source_id")})
         if not refs:
             continue
@@ -245,7 +255,9 @@ def migrate_history(existing):
             normalize_artifact_evidence(candidate)
             candidate["id"] = candidate_id(candidate)
             candidates.append(candidate)
-        return {**existing, "candidates": collapse_triton_variants(candidates)}
+        collapsed = collapse_triton_variants(candidates)
+        classify_lifecycle(collapsed)
+        return {**existing, "candidates": collapsed}
     if schema_version != 1:
         raise ValueError("Unsupported history schema")
     candidates = []
@@ -307,11 +319,16 @@ def classify_lifecycle(candidates):
     for candidate in candidates:
         candidate.setdefault("platform", "unknown")
         candidate.setdefault("gfx_support", "known" if candidate.get("gfx_targets") else "unknown")
+        if candidate["distribution_family"] == "legacy":
+            continue
         key = (candidate["distribution_family"], candidate["platform"], candidate["channel"])
         version = version_key(candidate["rocm_version"])
         if key not in latest or version > latest[key]:
             latest[key] = version
     for candidate in candidates:
+        if candidate["distribution_family"] == "legacy":
+            candidate["lifecycle"] = "historical"
+            continue
         key = (candidate["distribution_family"], candidate["platform"], candidate["channel"])
         candidate["lifecycle"] = "current" if version_key(candidate["rocm_version"]) == latest[key] else "historical"
 

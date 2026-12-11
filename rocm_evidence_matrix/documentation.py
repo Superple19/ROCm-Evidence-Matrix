@@ -234,10 +234,20 @@ def parse_compatibility_matrix(html, source_id):
     return sorted(support, key=lambda item: item["gfx"])
 
 
-def parse_therock_windows_status(markdown, source_id):
-    section_match = re.search(r"^## ROCm on Windows\s*$([\s\S]*?)(?=^## |\Z)", markdown, re.MULTILINE)
+_THEROCK_PLATFORM_HEADINGS = {
+    "windows": "ROCm on Windows",
+    "linux": "ROCm on Linux",
+}
+_THEROCK_NON_GFX_TARGETS = frozenset({"amdgcnspirv"})
+
+
+def parse_therock_platform_status(markdown, source_id, platform):
+    heading = _THEROCK_PLATFORM_HEADINGS.get(platform)
+    if heading is None:
+        raise ValueError(f"Unsupported TheRock platform: {platform}")
+    section_match = re.search(rf"^## {re.escape(heading)}\s*$([\s\S]*?)(?=^## |\Z)", markdown, re.MULTILINE)
     if not section_match:
-        raise ValueError("Could not find TheRock Windows support section")
+        raise ValueError(f"Could not find TheRock {platform.capitalize()} support section")
     expected_headers = ["Architecture", "LLVM target", "Build Passing", "Sanity Tested", "Release Ready"]
     table_started = False
     rows = []
@@ -251,9 +261,11 @@ def parse_therock_windows_status(markdown, source_id):
         if not table_started or all(re.fullmatch(r"[-:]+", cell) for cell in cells):
             continue
         if len(cells) != len(expected_headers):
-            raise ValueError("TheRock Windows support table has an unexpected column count")
+            raise ValueError(f"TheRock {platform.capitalize()} support table has an unexpected column count")
+        if cells[1] in _THEROCK_NON_GFX_TARGETS:
+            continue
         if not re.fullmatch(r"gfx[0-9a-z]+", cells[1]):
-            raise ValueError(f"Invalid GFX target in TheRock Windows support table: {cells[1]}")
+            raise ValueError(f"Invalid GFX target in TheRock {platform.capitalize()} support table: {cells[1]}")
         rows.append(
             {
                 "architecture": cells[0],
@@ -265,10 +277,26 @@ def parse_therock_windows_status(markdown, source_id):
             }
         )
     if not table_started:
-        raise ValueError("TheRock Windows support table has unexpected headers")
+        raise ValueError(f"TheRock {platform.capitalize()} support table has unexpected headers")
     if not rows:
-        raise ValueError("TheRock Windows support table is empty")
+        raise ValueError(f"TheRock {platform.capitalize()} support table is empty")
     return sorted(rows, key=lambda item: item["gfx"])
+
+
+def parse_therock_windows_status(markdown, source_id):
+    return parse_therock_platform_status(markdown, source_id, "windows")
+
+
+def parse_therock_status(markdown, source_id):
+    platforms = {"windows": parse_therock_platform_status(markdown, source_id, "windows")}
+    try:
+        platforms["linux"] = parse_therock_platform_status(markdown, source_id, "linux")
+    except ValueError as error:
+        if "Could not find TheRock Linux support section" in str(error):
+            platforms["linux"] = []
+        else:
+            raise
+    return platforms
 
 
 def parse_framework_compatibility(markdown, source_id):
@@ -370,28 +398,33 @@ def collect_documentation_sources(sources, fetch_text, existing=None, observed_a
         "products": list(existing.get("products", [])),
         "windows_release_support": list(existing.get("windows_release_support", [])),
         "therock_windows_status": list(existing.get("therock_windows_status", [])),
+        "therock_linux_status": [],
         "framework_compatibility": list(existing.get("framework_compatibility", [])),
     }
     existing_platforms = existing.get("platforms", {})
     windows_platform = existing_platforms.get("windows", {})
+    linux_platform = existing_platforms.get("linux", {})
     collections["windows_release_support"] = list(
         windows_platform.get("release_support", collections["windows_release_support"])
     )
     collections["therock_windows_status"] = list(
         windows_platform.get("therock_status", collections["therock_windows_status"])
     )
+    collections["therock_linux_status"] = list(
+        linux_platform.get("therock_status", [])
+    )
     parsers = {
         "compatibility-html": parse_compatibility_matrix,
         "gpu-specifications-html": parse_gpu_specifications,
         "gpu-specifications-rst": parse_gpu_specifications_rst,
-        "therock-status-markdown": parse_therock_windows_status,
+        "therock-status-markdown": parse_therock_status,
         "framework-compatibility-markdown": parse_framework_compatibility,
         "pytorch-compatibility-markdown": parse_pytorch_version_compatibility,
     }
     adapters = {
         "rocm-compatibility-matrix": ("windows_release_support", "compatibility-html"),
         "amd-gpu-specifications": ("products", "gpu-specifications-html"),
-        "therock-supported-gpus": ("therock_windows_status", "therock-status-markdown"),
+        "therock-supported-gpus": ("therock_status", "therock-status-markdown"),
         "therock-release-packaging": ("framework_compatibility", "framework-compatibility-markdown"),
         "pytorch-version-compatibility": ("framework_compatibility", "pytorch-compatibility-markdown"),
     }
@@ -416,8 +449,20 @@ def collect_documentation_sources(sources, fetch_text, existing=None, observed_a
         items, used_url, fallback_used = collected
         result["url"] = used_url
         passed = True
-        collections[collection_name] = [item for item in collections[collection_name] if item["source_id"] != source["id"]]
-        collections[collection_name].extend(items)
+        if collection_name == "therock_status":
+            windows_items = items["windows"] if isinstance(items, dict) else items
+            linux_items = items.get("linux", []) if isinstance(items, dict) else []
+            collections["therock_windows_status"] = [
+                item for item in collections["therock_windows_status"] if item["source_id"] != source["id"]
+            ]
+            collections["therock_windows_status"].extend(windows_items)
+            collections["therock_linux_status"] = [
+                item for item in collections["therock_linux_status"] if item["source_id"] != source["id"]
+            ]
+            collections["therock_linux_status"].extend(linux_items)
+        else:
+            collections[collection_name] = [item for item in collections[collection_name] if item["source_id"] != source["id"]]
+            collections[collection_name].extend(items)
         source_records[source["id"]] = {
             "id": source["id"],
             "url": used_url,
@@ -442,7 +487,7 @@ def collect_documentation_sources(sources, fetch_text, existing=None, observed_a
             },
             "linux": {
                 "release_support": [],
-                "therock_status": [],
+                "therock_status": sorted(collections["therock_linux_status"], key=lambda item: item["gfx"]),
             },
         },
         "windows_release_support": sorted(collections["windows_release_support"], key=lambda item: item["gfx"]),
