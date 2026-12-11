@@ -275,15 +275,20 @@ def build_bundle(
     )
     output = Path(output).expanduser()
     output.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_STORED) as archive:
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
         manifest_info = zipfile.ZipInfo("manifest.json", date_time=(1980, 1, 1, 0, 0, 0))
         manifest_info.create_system = 0
         manifest_info.external_attr = 0
-        archive.writestr(manifest_info, _manifest_bytes(manifest))
+        archive.writestr(manifest_info, _manifest_bytes(manifest), compress_type=zipfile.ZIP_DEFLATED, compresslevel=6)
         for entry in manifest["artifacts"]:
             info = zipfile.ZipInfo(entry["path"], date_time=(1980, 1, 1, 0, 0, 0))
             info.create_system = 0
             info.external_attr = 0
-            archive.writestr(info, _canonical_bytes(_artifact_path(root, entry["path"])))
+            archive.writestr(
+                info,
+                _canonical_bytes(_artifact_path(root, entry["path"])),
+                compress_type=zipfile.ZIP_DEFLATED,
+                compresslevel=6,
+            )
     verify_bundle(output)
     return output
