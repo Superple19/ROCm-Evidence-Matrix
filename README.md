@@ -168,10 +168,10 @@ Historical candidates retain an immutable `distribution_family` (`therock` or `l
 
 Version discovery combines TheRock releases and `version.json` with the official ROCm release list and versioned Windows documentation branches. The resulting view keeps declared Windows support separate from documentation availability: `archive_missing` means that no matching archived document was discovered, while `unsupported` requires an explicit Windows support statement.
 
-Limit collection to one or more channels or GPU targets when developing a parser:
+Limit collection to dedicated source IDs when developing a parser:
 
 ```powershell
-uv run rocm-matrix collect therock --source nightly --gfx gfx1201 --output-dir .tmp/snapshots
+uv run rocm-matrix collect therock --source nightly
 ```
 
 ## Consumer boundary

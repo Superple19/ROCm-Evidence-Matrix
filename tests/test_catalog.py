@@ -22,12 +22,13 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(catalog["dimensions"]["platforms"], ["linux"])
             self.assertTrue(any(item["id"] == "compatibility_matrix" for item in catalog["artifacts"]))
 
-    def test_writes_catalog(self):
+    def test_rejects_writing_an_empty_catalog(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "data").mkdir()
-            output = write_catalog(root)
-            self.assertTrue(output.exists())
+            with self.assertRaisesRegex(ValueError, "missing required publication evidence"):
+                write_catalog(root)
+            self.assertFalse((root / "data" / "catalog.json").exists())
 
     def test_catalog_hash_is_stable_across_checkout_line_endings(self):
         with TemporaryDirectory() as directory:

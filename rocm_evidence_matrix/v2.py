@@ -663,6 +663,13 @@ def build_v2_catalog(root: str | Path = ".") -> dict:
                     "sha256": hashlib.sha256(_canonical_bytes(item)).hexdigest(),
                 }
             )
+    if any(item["id"] == "package_observations" for item in artifacts):
+        from .provenance import validate_publication
+
+        validate_publication(
+            lambda name: (root / name).read_bytes(),
+            {item["path"]: item["id"] for item in artifacts},
+        )
     return {
         "schema_version": 2,
         "generated_at": max(timestamps) if timestamps else utc_now(),
@@ -677,5 +684,9 @@ def build_v2_catalog(root: str | Path = ".") -> dict:
 
 def write_v2_catalog(root: str | Path = ".", output: str | Path = "data/catalog.json") -> Path:
     path = Path(root) / output
-    atomic_write_json(build_v2_catalog(root), path)
+    catalog = build_v2_catalog(root)
+    required = V2_REQUIRED_ARTIFACT_IDS | {"collection_status:therock"}
+    if missing := required - {item["id"] for item in catalog["artifacts"]}:
+        raise ValueError(f"Catalog is missing required publication evidence: {', '.join(sorted(missing))}")
+    atomic_write_json(catalog, path)
     return path

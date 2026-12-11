@@ -11,7 +11,8 @@
 
 ## 3. Collection Run Binding (`run_id`)
 - Every collection run assigns a `run_id` recorded in `data/therock/status.json`, each written snapshot (`data/therock/snapshots/<id>.json`), and links `snapshot_sha256` and `root_response_sha256`.
-- All downstream commands (`normalize`, `build`, `catalog`, `bundle`, `check`) consume `status.json` as the single source of truth for per-source `passed`/`failed` state and verify `snapshot_sha256` matches the snapshot on disk.
+- Live collection and offline normalization write the same per-source status and snapshot bindings. A source-limited run retains status entries for untouched sources, and each entry binds its own run ID.
+- `build` derives availability from the per-source binding in `status.json`. `catalog`, `bundle`, `verify-bundle`, and `check` enforce the same binding and require the published observations and matrix to match it. A recorded failed source can retain observations with `unknown` availability.
 
 ## 4. Artifact Observation Model
 - **Dynamic Discovery**: Every package linked from a configured Simple index is collected (no hardcoded `BASE_PACKAGES` allowlist).

@@ -104,5 +104,5 @@ def build_compatibility_matrix(documentation, package_snapshots):
         }
     observed_at = [snapshot["last_observed_at"] for snapshot in package_snapshots]
     observed_at.extend(source["observed_at"] for source in documentation["sources"].values())
-    generated_at = max(observed_at)
+    generated_at = max(observed_at, default=documentation.get("last_observed_at"))
     return {"schema_version": 2, "generated_at": generated_at, "sources": sources, "targets": rows}

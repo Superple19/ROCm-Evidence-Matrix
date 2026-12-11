@@ -5,6 +5,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from rocm_evidence_matrix.bundle import BundleError, build_bundle, verify_bundle
+from rocm_evidence_matrix.catalog import write_catalog
+from rocm_evidence_matrix.integration import build_compatibility_matrix
 
 
 class BundleTests(unittest.TestCase):
@@ -16,21 +18,28 @@ class BundleTests(unittest.TestCase):
             ("documentation", "data/documentation.json", 2),
             ("version_history", "data/version-history.json", 2),
             ("extension_catalog", "data/extensions/catalog.json", 1),
+            ("collection_status:therock", "data/therock/status.json", 1),
         ]
-        catalog = {
-            "schema_version": 2,
-            "artifacts": [
-                {"id": artifact_id, "path": path, "schema_version": schema_version}
-                for artifact_id, path, schema_version in artifacts
-            ],
-        }
         (root / "data" / "extensions").mkdir(parents=True)
         (root / "schemas").mkdir()
-        (root / "data" / "catalog.json").write_text(json.dumps(catalog), encoding="utf-8")
         for _, path, schema_version in artifacts:
             target = root / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(json.dumps({"schema_version": schema_version, "path": path}), encoding="utf-8")
+        (root / "data/therock/status.json").write_text(json.dumps({
+            "schema_version": 1, "distribution_family": "therock",
+            "started_at": "2026-09-07T00:00:00Z", "completed_at": "2026-09-07T00:00:00Z",
+            "results": [],
+        }), encoding="utf-8")
+        documentation = {
+            "schema_version": 2, "last_observed_at": "2026-09-07T00:00:00Z",
+            "sources": {}, "products": [],
+        }
+        (root / "data/documentation.json").write_text(json.dumps(documentation), encoding="utf-8")
+        (root / "data/matrix.json").write_text(
+            json.dumps(build_compatibility_matrix(documentation, [])), encoding="utf-8"
+        )
+        write_catalog(root)
         for name in (
             "package-observations.schema.json",
             "compatibility-matrix-v2.schema.json",
@@ -98,6 +107,15 @@ class BundleTests(unittest.TestCase):
             self._rewrite(bundle, broken, add_traversal)
             with self.assertRaises(BundleError):
                 verify_bundle(broken)
+
+    def test_bundle_rejects_noncanonical_member_alias(self):
+        with TemporaryDirectory() as directory:
+            root = self._root(directory)
+            bundle = self._bundle(root, root / "bundle.zip")
+            with zipfile.ZipFile(bundle, "a") as archive:
+                archive.writestr("data//package-observations.json", "{}")
+            with self.assertRaisesRegex(BundleError, "unsafe bundle path"):
+                verify_bundle(bundle)
 
     def test_bundle_rejects_unknown_contract(self):
         with TemporaryDirectory() as directory:

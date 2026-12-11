@@ -1,13 +1,19 @@
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
 import unittest
 
 from rocm_evidence_matrix.catalog import write_catalog
+from rocm_evidence_matrix.bundle import BundleError, build_bundle, verify_bundle
+from rocm_evidence_matrix.collect import build_outputs, normalize_therock
+from rocm_evidence_matrix.integration import build_compatibility_matrix
 from rocm_evidence_matrix.check import run_check, validate_catalog, validate_json_schema
 from rocm_evidence_matrix.extension_catalog import render_extension_catalog
 from rocm_evidence_matrix.extensions import render_extension_history
 from rocm_evidence_matrix.matrix_render import render_compatibility_matrix
+from rocm_evidence_matrix.provenance import canonical_sha256
 from rocm_evidence_matrix.render import render_snapshots
 from rocm_evidence_matrix.v2 import (
     build_package_observations,
@@ -31,6 +37,7 @@ def _build_fixture_repo(root: Path, schemas_dir: Path) -> None:
     snapshot = {
         "schema_version": 1,
         "run_id": "therock-2026-12-11T00:00:00Z",
+        "root_response_sha256": "a" * 64,
         "last_observed_at": "2026-12-11T00:00:00Z",
         "source": {
             "id": "stable",
@@ -95,35 +102,19 @@ def _build_fixture_repo(root: Path, schemas_dir: Path) -> None:
     )
     (root / "data" / "documentation.json").write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
 
-    obs = build_package_observations(None, [snapshot], {"packages-stable"}, "2026-12-11T00:00:00Z")
+    provenance = {
+        "run_id": snapshot["run_id"],
+        "snapshot_path": snap_path.relative_to(root).as_posix(),
+        "snapshot_sha256": canonical_sha256(snap_path.read_bytes()),
+        "root_response_sha256": snapshot["root_response_sha256"],
+    }
+    obs = build_package_observations(
+        None, [snapshot], {"packages-stable"}, "2026-12-11T00:00:00Z",
+        source_provenance={"packages-stable": provenance},
+    )
     (root / "data" / "package-observations.json").write_text(json.dumps(obs, indent=2) + "\n", encoding="utf-8")
 
-    matrix = build_v2_matrix(
-        {
-            "generated_at": "2026-12-11T00:00:00Z",
-            "sources": {"packages-stable": {**snapshot["source"], "observed_at": "2026-12-11T00:00:00Z"}},
-            "targets": [
-                {
-                    "gfx": "gfx1100",
-                    "products": [],
-                    "platforms": {
-                        "windows": {
-                            "package_channels": {
-                                "stable": {
-                                    "all_device_packages_available": True,
-                                    "rocm_device_version": "10.2.0",
-                                    "torch_device_version": "2.15.0+rocm10.2.0",
-                                    "torchvision_device_version": None,
-                                    "torchaudio_version": None,
-                                    "source_id": "packages-stable",
-                                }
-                            }
-                        }
-                    },
-                }
-            ],
-        }
-    )
+    matrix = build_v2_matrix(build_compatibility_matrix(doc, [snapshot]))
     (root / "data" / "matrix.json").write_text(json.dumps(matrix, indent=2) + "\n", encoding="utf-8")
 
     vh = build_v2_version_history(
@@ -150,6 +141,7 @@ def _build_fixture_repo(root: Path, schemas_dir: Path) -> None:
                 "completed_at": "2026-12-11T00:00:00Z",
                 "results": [
                     {
+                        **provenance,
                         "source_id": "stable",
                         "url": "https://stable.repo.amd.com/rocm/whl-next/",
                         "status": "passed",
@@ -173,6 +165,86 @@ def _build_fixture_repo(root: Path, schemas_dir: Path) -> None:
 
 
 class CheckCommandTests(unittest.TestCase):
+    def test_offline_normalization_keeps_current_and_unselected_sources_bound(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            _build_fixture_repo(root, Path(__file__).resolve().parents[1] / "schemas")
+            data = root / "data"
+            args = SimpleNamespace(
+                sources=["nightly"], cache_dir=root / "cache", source_manifest=data / "observations/source-manifest.json",
+                output_dir=data / "therock/snapshots", status_output=data / "therock/status.json",
+                documentation_output=data / "documentation.json", observations_output=data / "package-observations.json",
+                matrix_output=data / "matrix.json", version_history_output=data / "version-history.json",
+                extension_history_output=data / "extension-history.json",
+                extension_catalog_output=data / "extensions/catalog.json", workers=1,
+            )
+            source_url = "https://nightly.repo.amd.com/rocm/whl-next/"
+            config = {"documentation_sources": [], "artifact_sources": [{
+                "id": "nightly", "platform": "windows", "channel": "nightly", "retention": "rolling",
+                "distribution_family": "therock", "url": source_url,
+            }]}
+            responses = {
+                source_url: '<a href="demo/">demo</a>',
+                source_url + 'demo/': '<a href="demo-1.0-py3-none-any.whl">demo</a>',
+            }
+            with patch("rocm_evidence_matrix.collect.CachedSourceReader") as cached:
+                cached.return_value.latest_observed_at.return_value = "2026-12-12T00:00:00Z"
+                cached.return_value.side_effect = responses.__getitem__
+                self.assertTrue(normalize_therock(args, config))
+            status = json.loads(args.status_output.read_bytes())
+            results = {entry["source_id"]: entry for entry in status["results"]}
+            self.assertEqual(results["nightly"]["run_id"], status["run_id"])
+            self.assertNotEqual(results["stable"]["run_id"], status["run_id"])
+            with patch("rocm_evidence_matrix.collect.render_outputs"):
+                build_outputs(args)
+            observations = json.loads(args.observations_output.read_bytes())
+            self.assertEqual({row["availability"] for row in observations["packages"]}, {"available"})
+            write_catalog(root)
+
+    def test_publication_rejects_mismatched_status_and_fabricated_availability(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            _build_fixture_repo(root, Path(__file__).resolve().parents[1] / "schemas")
+            status_path = root / "data/therock/status.json"
+            baseline = status_path.read_bytes()
+            status = json.loads(baseline)
+            for field in ("snapshot_sha256", "root_response_sha256", "run_id"):
+                with self.subTest(field=field):
+                    changed = json.loads(baseline)
+                    changed["results"][0][field] = "0" * 64
+                    status_path.write_text(json.dumps(changed), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, "does not match package snapshot"):
+                        write_catalog(root)
+                    with self.assertRaisesRegex(BundleError, "does not match package snapshot"):
+                        build_bundle(root, root / "bundle.zip", matrix_commit="a" * 40)
+                    self.assertFalse((root / "bundle.zip").exists())
+            status_path.write_bytes(baseline)
+            obs_path = root / "data/package-observations.json"
+            observations = json.loads(obs_path.read_bytes())
+            observations["packages"][0]["artifacts"][0]["url"] = "https://example.test/absent.whl"
+            obs_path.write_text(json.dumps(observations), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "absent from the verified snapshot"):
+                write_catalog(root)
+
+            # A coherent partial failure still publishes the previous observations as unknown.
+            entry = status["results"][0]
+            entry.update(status="failed", error="index unavailable")
+            status_path.write_text(json.dumps(status), encoding="utf-8")
+            args = SimpleNamespace(
+                output_dir=root / "data/therock/snapshots", status_output=status_path,
+                documentation_output=root / "data/documentation.json", observations_output=obs_path,
+                matrix_output=root / "data/matrix.json", version_history_output=root / "data/version-history.json",
+                extension_history_output=root / "data/extension-history.json",
+                extension_catalog_output=root / "data/extensions/catalog.json",
+            )
+            with patch("rocm_evidence_matrix.collect.render_outputs"):
+                build_outputs(args)
+            write_catalog(root)
+            bundle = build_bundle(
+                root, root / "bundle.zip", matrix_commit="a" * 40, generated_at="2026-12-12T00:00:00Z"
+            )
+            self.assertEqual(verify_bundle(bundle)["contract_version"], 2)
+
     def test_generated_v2_workspace_passes_check(self):
         repo_schemas = Path(__file__).resolve().parents[1] / "schemas"
         with TemporaryDirectory() as directory:

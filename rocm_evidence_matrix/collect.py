@@ -1,8 +1,8 @@
 import argparse
-import hashlib
 import json
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 from urllib.request import Request, urlopen
 
 from .bundle import build_bundle, verify_bundle
@@ -11,6 +11,7 @@ from .extension_sources import collect_extension_sources, rebuild_extension_cata
 from .extensions import rebuild_extension_history, render_extension_history
 from .integration import build_compatibility_matrix
 from .matrix_render import write_compatibility_document
+from .provenance import canonical_sha256, status_provenance
 from .paths import EXTENSION_ARTIFACT_HISTORY, EXTENSION_CATALOG, EXTENSION_SNAPSHOTS, THEROCK_SNAPSHOTS, THEROCK_STATUS
 from .persistence import atomic_write_json, atomic_write_text
 from .render import write_rendered_document
@@ -20,7 +21,6 @@ from .sources.therock import collect_documentation_sources, collect_source
 from .v2 import (
     build_package_observations,
     build_v2_documentation,
-    build_v2_matrix,
     build_v2_version_history,
     write_v2_catalog,
 )
@@ -125,6 +125,7 @@ def parse_args(argv=None):
     add_cache_paths(normalize_therock)
     add_auxiliary_paths(normalize_therock)
     normalize_therock.add_argument("--output-dir", default=THEROCK_SNAPSHOTS)
+    normalize_therock.add_argument("--status-output", default=THEROCK_STATUS)
     normalize_therock.add_argument("--documentation-output", default="data/documentation.json")
     normalize_therock.add_argument("--observations-output", default="data/package-observations.json")
     normalize_therock.add_argument("--version-history-output", default="data/version-history.json")
@@ -209,65 +210,6 @@ def write_status(family, started_at, results, path, *, run_id=None):
     return status
 
 
-def _canonical_file_sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
-
-
-def _status_provenance_for_snapshots(
-    status_doc: dict | None,
-    snapshot_paths: list[Path],
-    package_snapshots: list[dict],
-) -> tuple[set[str], set[str], dict[str, dict]]:
-    """Fail-closed provenance derivation from persisted status.json with mandatory snapshot SHA-256 check."""
-
-    snap_by_source_id: dict[str, tuple[Path, dict]] = {}
-    for path, snap in zip(snapshot_paths, package_snapshots):
-        src_id = snap.get("source", {}).get("id")
-        if src_id:
-            snap_by_source_id[src_id] = (path, snap)
-
-    if not isinstance(status_doc, dict) or not isinstance(status_doc.get("results"), list):
-        return set(), {f"packages-{src_id}" for src_id in snap_by_source_id}, {}
-
-    passed_ids: set[str] = set()
-    failed_ids: set[str] = set()
-    provenance: dict[str, dict] = {}
-    known_snapshot_ids = set(snap_by_source_id)
-    status_by_id = {
-        item.get("source_id"): item
-        for item in status_doc["results"]
-        if isinstance(item, dict) and isinstance(item.get("source_id"), str)
-    }
-
-    for src_id, (path, snap) in snap_by_source_id.items():
-        sid = f"packages-{src_id}"
-        entry = status_by_id.get(src_id)
-        if entry is None or entry.get("status") != "passed":
-            failed_ids.add(sid)
-            continue
-        recorded_sha = entry.get("snapshot_sha256")
-        actual_sha = _canonical_file_sha256(path)
-        if not isinstance(recorded_sha, str) or not recorded_sha or recorded_sha != actual_sha:
-            failed_ids.add(sid)
-            continue
-        passed_ids.add(sid)
-        provenance[sid] = {
-            "run_id": entry.get("run_id") or status_doc.get("run_id") or snap.get("run_id"),
-            "snapshot_path": entry.get("snapshot_path") or path.as_posix(),
-            "snapshot_sha256": actual_sha,
-            "root_response_sha256": entry.get("root_response_sha256") or snap.get("root_response_sha256"),
-        }
-
-    # Also propagate failed package sources whose snapshot does not exist on disk yet.
-    for src_id, entry in status_by_id.items():
-        if src_id in known_snapshot_ids:
-            continue
-        if entry.get("status") == "failed" and (entry.get("snapshot_path") or str(entry.get("url", "")).endswith("/whl-next/")):
-            failed_ids.add(f"packages-{src_id}")
-
-    return passed_ids, failed_ids, provenance
-
-
 def auxiliary_paths(args):
     output_dir = Path(getattr(args, "output_dir", THEROCK_SNAPSHOTS))
     default_dir = output_dir.parent
@@ -275,10 +217,10 @@ def auxiliary_paths(args):
     return Path(extension_path)
 
 
-def normalize_therock_sources(args, config, source_reader, observed_at, status_output=None):
+def normalize_therock_sources(args, config, source_reader, observed_at, status_output):
     source_reader = memoized_reader(source_reader)
     started_at = utc_now()
-    run_id = f"therock-{started_at}"
+    run_id = f"therock-{started_at}-{uuid4().hex}"
     existing_documentation = read_json(args.documentation_output)
     documentation, results = collect_documentation_sources(
         config["documentation_sources"],
@@ -307,8 +249,11 @@ def normalize_therock_sources(args, config, source_reader, observed_at, status_o
 
     output_dir = Path(args.output_dir)
     successful_sources = []
-    failed_sources = []
-    source_provenance: dict[str, dict] = {}
+    previous = (read_json(status_output) or {}) if selected else {}
+    retained_results = {
+        entry["source_id"]: entry for entry in previous.get("results", ())
+        if entry.get("snapshot_path") or str(entry.get("url", "")).endswith("/whl-next/")
+    }
     for source in sources:
         print(f"Processing {source['id']} from {source['url']}")
         collected, result = run_source_adapter(
@@ -324,51 +269,25 @@ def normalize_therock_sources(args, config, source_reader, observed_at, status_o
             ),
         )
         result["run_id"] = run_id
+        snapshot_path = output_dir / f"{source['id']}.json"
+        enabled = source.get("enabled", True)
+        if enabled:
+            result["snapshot_path"] = snapshot_path.as_posix()
         if collected is None:
             results.append(result)
-            failed_sources.append(source)
             print(f"Failed {source['id']}: {result['error']}")
             continue
         snapshot, _observations = collected
-        snapshot_path = output_dir / f"{source['id']}.json"
         write_snapshot(snapshot, snapshot_path)
-        snap_sha = _canonical_file_sha256(snapshot_path)
-        result["snapshot_path"] = snapshot_path.as_posix()
-        result["snapshot_sha256"] = snap_sha
+        result["snapshot_sha256"] = canonical_sha256(snapshot_path.read_bytes())
         if snapshot.get("root_response_sha256"):
             result["root_response_sha256"] = snapshot["root_response_sha256"]
         results.append(result)
-        successful_sources.append(source)
-        source_provenance[f"packages-{source['id']}"] = {
-            "run_id": run_id,
-            "snapshot_path": snapshot_path.as_posix(),
-            "snapshot_sha256": snap_sha,
-            "root_response_sha256": snapshot.get("root_response_sha256"),
-        }
+        if enabled:
+            successful_sources.append(source)
         print(f"Wrote {snapshot_path}")
 
-    observations = None
-    observations_path = Path(getattr(args, "observations_output", "data/package-observations.json"))
-    if successful_sources or failed_sources:
-        package_snapshots = []
-        if output_dir.is_dir() and any(output_dir.glob("*.json")):
-            _, raw_snapshots = load_package_snapshots(output_dir)
-            package_snapshots = [snap for snap in raw_snapshots if snap is not None]
-        passed_source_ids = {f"packages-{source['id']}" for source in successful_sources}
-        failed_source_ids = {f"packages-{source['id']}" for source in failed_sources}
-        obs_time = max((snapshot["last_observed_at"] for snapshot in package_snapshots), default=observed_at)
-        observations = build_package_observations(
-            read_json(observations_path),
-            package_snapshots,
-            passed_source_ids,
-            obs_time,
-            failed_source_ids=failed_source_ids,
-            source_provenance=source_provenance,
-        )
-        validate_package_observations(observations)
-        write_json(observations, observations_path)
-        print(f"Wrote {observations_path}")
-
+    version_results = []
     version_config = config.get("version_history_sources", {}).get("therock")
     if version_config:
         version_history_path = getattr(args, "version_history_output", "data/version-history.json")
@@ -384,14 +303,40 @@ def normalize_therock_sources(args, config, source_reader, observed_at, status_o
             observed_at=observed_at,
         )
         results.extend(version_results)
-        if any(result["status"] == "passed" for result in version_results):
-            vh_v2 = build_v2_version_history(
-                version_history,
-                package_observations=observations or read_json(observations_path),
-            )
-            validate_v2_version_history(vh_v2)
-            write_json(vh_v2, version_history_path)
-            print(f"Wrote {version_history_path}")
+
+    current_results = {result["source_id"]: result for result in results}
+    status = write_status("therock", started_at, {**retained_results, **current_results}.values(), status_output, run_id=run_id)
+    print(f"Wrote {status_output}")
+
+    observations = None
+    observations_path = Path(getattr(args, "observations_output", "data/package-observations.json"))
+    if sources:
+        snapshots = load_package_snapshots(output_dir, required=False)
+        package_snapshots = [snapshot for _, snapshot, _ in snapshots]
+        passed, failed = status_provenance(status, snapshots)
+        if any(f"packages-{source['id']}" not in passed for source in successful_sources):
+            raise ValueError("Collected TheRock snapshots could not be bound to their results")
+        obs_time = max((snapshot["last_observed_at"] for snapshot in package_snapshots), default=observed_at)
+        observations = build_package_observations(
+            read_json(observations_path),
+            package_snapshots,
+            passed.keys(),
+            obs_time,
+            failed_source_ids=failed,
+            source_provenance=passed,
+        )
+        validate_package_observations(observations)
+        write_json(observations, observations_path)
+        print(f"Wrote {observations_path}")
+
+    if version_config and any(result["status"] == "passed" for result in version_results):
+        vh_v2 = build_v2_version_history(
+            version_history,
+            package_observations=observations or read_json(observations_path),
+        )
+        validate_v2_version_history(vh_v2)
+        write_json(vh_v2, version_history_path)
+        print(f"Wrote {version_history_path}")
 
     if successful_sources:
         extension_path = auxiliary_paths(args)
@@ -411,10 +356,6 @@ def normalize_therock_sources(args, config, source_reader, observed_at, status_o
         print(f"Wrote {extension_path}")
         print(f"Wrote {extension_catalog_output}")
 
-    if status_output:
-        status = write_status("therock", started_at, results, status_output, run_id=run_id)
-        print(f"Wrote {status_output}")
-        results = status["results"]
     return all(result["status"] == "passed" for result in results)
 
 
@@ -507,44 +448,52 @@ def normalize_therock(args, config):
                 version_sources["current_support"]["url"],
             )
         )
-    observed_at = source_reader.latest_observed_at(doc_urls, [source["url"] for source in artifact_sources])
-    return normalize_therock_sources(args, config, source_reader, observed_at)
+    try:
+        observed_at = source_reader.latest_observed_at(doc_urls, [source["url"] for source in artifact_sources])
+    except ValueError:
+        # Let each adapter record its own cache miss in the same status document.
+        observed_at = source_reader.generated_at
+    return normalize_therock_sources(args, config, source_reader, observed_at, args.status_output)
 
 
-def load_package_snapshots(output_dir):
-    snapshot_paths = []
+def load_package_snapshots(output_dir, *, required=True):
+    snapshots = []
     for path in sorted(Path(output_dir).glob("*.json")):
-        snapshot = read_required_json(path)
+        content = path.read_bytes()
+        snapshot = json.loads(content)
         if snapshot.get("source", {}).get("enabled", True) is False:
             continue
-        snapshot_paths.append(path)
-    if not snapshot_paths:
-        raise SystemExit("Package snapshots are required")
-    package_snapshots = [read_json(path) for path in snapshot_paths]
-    for snapshot in package_snapshots:
         validate_snapshot(snapshot)
-    return snapshot_paths, package_snapshots
+        snapshots.append((path, snapshot, canonical_sha256(content)))
+    if required and not snapshots:
+        raise SystemExit("Package snapshots are required")
+    return snapshots
 
 
-def integrate_outputs(args):
-    documentation = read_json(args.documentation_output)
-    if documentation is None:
-        raise SystemExit("Normalized documentation evidence is required before integration")
+def bound_package_snapshots(args):
+    snapshots = load_package_snapshots(args.output_dir)
+    status = read_json(Path(getattr(args, "status_output", THEROCK_STATUS)))
+    passed, failed = status_provenance(status, snapshots)
+    return [snapshot for _, snapshot, _ in snapshots], passed, failed
+
+
+def write_integrated_matrix(args, package_snapshots, passed):
+    documentation = read_required_json(args.documentation_output)
     documentation_v2 = build_v2_documentation(documentation)
     validate_v2_documentation_snapshot(documentation_v2)
-    snapshot_paths, raw_snapshots = load_package_snapshots(args.output_dir)
-    package_snapshots = [snap for snap in raw_snapshots if snap is not None]
-    status_path = Path(getattr(args, "status_output", THEROCK_STATUS))
-    passed_source_ids, _, _ = _status_provenance_for_snapshots(
-        read_json(status_path), snapshot_paths, package_snapshots
-    )
     verified_snapshots = [
-        snap for snap in package_snapshots if f"packages-{snap['source']['id']}" in passed_source_ids
+        snap for snap in package_snapshots if f"packages-{snap['source']['id']}" in passed
     ]
-    matrix = build_v2_matrix(build_compatibility_matrix(documentation_v2, verified_snapshots))
+    matrix = build_compatibility_matrix(documentation_v2, verified_snapshots)
     validate_v2_compatibility_matrix(matrix)
     write_json(matrix, args.matrix_output)
     print(f"Wrote {args.matrix_output}")
+
+
+
+def integrate_outputs(args):
+    package_snapshots, passed, _ = bound_package_snapshots(args)
+    write_integrated_matrix(args, package_snapshots, passed)
 
 
 def render_outputs(args):
@@ -554,7 +503,7 @@ def render_outputs(args):
         raise SystemExit("Integrated matrix and version history are required before rendering")
     validate_v2_compatibility_matrix(matrix)
     validate_v2_version_history(version_history)
-    snapshot_paths, _ = load_package_snapshots(args.output_dir)
+    snapshot_paths = [path for path, _, _ in load_package_snapshots(args.output_dir)]
     extension_path = auxiliary_paths(args)
     extension_history = read_json(extension_path) or {"schema_version": 1, "generated_at": matrix["generated_at"], "sources": {}, "extensions": []}
     extension_catalog_output = getattr(args, "extension_catalog_output", None)
@@ -581,25 +530,18 @@ def render_outputs(args):
 
 
 def build_outputs(args):
-    integrate_outputs(args)
-    snapshot_paths, raw_snapshots = load_package_snapshots(args.output_dir)
-    package_snapshots = [snap for snap in raw_snapshots if snap is not None]
-    snapshot_times = [snap["last_observed_at"] for snap in package_snapshots]
-    observed_at = max(snapshot_times) if snapshot_times else utc_now()
+    package_snapshots, passed, failed = bound_package_snapshots(args)
+    write_integrated_matrix(args, package_snapshots, passed)
+    observed_at = max(snapshot["last_observed_at"] for snapshot in package_snapshots)
 
-    status_path = Path(getattr(args, "status_output", THEROCK_STATUS))
-    status_doc = read_json(status_path)
-    passed_source_ids, failed_source_ids, source_provenance = _status_provenance_for_snapshots(
-        status_doc, snapshot_paths, package_snapshots
-    )
     obs_path = Path(getattr(args, "observations_output", Path(args.matrix_output).parent / "package-observations.json"))
     observations = build_package_observations(
         read_json(obs_path),
         package_snapshots,
-        passed_source_ids,
+        passed.keys(),
         observed_at,
-        failed_source_ids=failed_source_ids,
-        source_provenance=source_provenance,
+        failed_source_ids=failed,
+        source_provenance=passed,
     )
     validate_package_observations(observations)
     write_json(observations, obs_path)

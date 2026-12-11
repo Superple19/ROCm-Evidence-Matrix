@@ -194,13 +194,15 @@ class CollectionCommandTests(unittest.TestCase):
 
         seen_sources = []
 
-        def package_result(source, **_kwargs):
+        def package_result(source, **kwargs):
             seen_sources.append(source["id"])
             if source["id"] == "stable":
                 raise OSError("offline")
             return (
                 {
                     "schema_version": 1,
+                    "run_id": kwargs["run_id"],
+                    "root_response_sha256": "a" * 64,
                     "last_observed_at": "2026-08-07T00:00:00Z",
                     "source": source,
                     "gfx_targets": [],
@@ -322,7 +324,8 @@ class CollectionCommandTests(unittest.TestCase):
             return (
                 {
                     "schema_version": 1,
-                    "run_id": kwargs.get("run_id"),
+                    "run_id": kwargs["run_id"],
+                    "root_response_sha256": "a" * 64,
                     "last_observed_at": "2026-12-11T00:00:00Z",
                     "source": source,
                     "gfx_targets": [],
@@ -388,7 +391,7 @@ class CollectionCommandTests(unittest.TestCase):
 
     def test_status_provenance_fails_closed_on_missing_status_or_missing_hash(self):
         import json
-        from rocm_evidence_matrix.collect import _status_provenance_for_snapshots
+        from rocm_evidence_matrix.provenance import canonical_sha256, status_provenance
 
         snap = {
             "schema_version": 1,
@@ -402,17 +405,16 @@ class CollectionCommandTests(unittest.TestCase):
             p.write_text(json.dumps(snap), encoding="utf-8")
 
             # Missing status.json -> fail closed
-            passed, failed, _ = _status_provenance_for_snapshots(None, [p], [snap])
-            self.assertEqual(passed, set())
+            snapshots = [(p, snap, canonical_sha256(p.read_bytes()))]
+            passed, failed = status_provenance(None, snapshots)
+            self.assertEqual(passed, {})
             self.assertEqual(failed, {"packages-stable"})
 
             # status.json passed without snapshot_sha256 -> fail closed
-            passed2, failed2, _ = _status_provenance_for_snapshots(
-                {"results": [{"source_id": "stable", "status": "passed"}]},
-                [p],
-                [snap],
+            passed2, failed2 = status_provenance(
+                {"results": [{"source_id": "stable", "status": "passed"}]}, snapshots
             )
-            self.assertEqual(passed2, set())
+            self.assertEqual(passed2, {})
             self.assertEqual(failed2, {"packages-stable"})
 
     def test_partial_gfx_flag_is_removed(self):
