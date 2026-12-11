@@ -548,7 +548,10 @@ def validate_package_observations(document):
             raise ValueError(f"Unknown package observation source: {record['source_id']}")
         if record["distribution_family"] == "legacy" and record["record_kind"] != "historical":
             raise ValueError(f"Legacy package observation must be historical: {rec_id}")
-        for artifact in record.get("artifacts", ()):
+        artifacts = record.get("artifacts", ())
+        if record.get("availability") == "available" and not artifacts:
+            raise ValueError(f"Available package observation must include artifacts: {rec_id}")
+        for artifact in artifacts:
             has_meta = artifact.get("metadata") is not None
             if (artifact.get("metadata_status") == "collected") != has_meta:
                 raise ValueError(f"Inconsistent artifact metadata status: {rec_id}")

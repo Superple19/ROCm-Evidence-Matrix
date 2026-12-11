@@ -13,6 +13,7 @@ from rocm_evidence_matrix.v2 import (
     build_v2_documentation,
     build_v2_matrix,
     build_v2_version_history,
+    migrate_stable_history_observations,
     parse_core_metadata,
 )
 
@@ -70,11 +71,15 @@ class ContractV2Tests(unittest.TestCase):
             {"packages-stable"},
             "2026-12-10T00:00:00Z",
         )
-        by_ver = {p["version"]: p for p in first["packages"]}
+        by_ver = {p["version"]: p for p in first["packages"] if p["package_name"] == "torch"}
         # PEP 440: 2.15.0 > 2.9.0 (unlike lexicographic string comparison!)
         self.assertTrue(by_ver["2.15.0+rocm10.2.0"]["is_latest"])
         self.assertFalse(by_ver["2.9.0+rocm10.0.0"]["is_latest"])
         self.assertEqual(by_ver["2.9.0+rocm10.0.0"]["availability"], "available")
+        # Device packages must also be included as first-class observations
+        device_pkgs = [p for p in first["packages"] if p["package_name"] == "amd-torch-device-gfx1100"]
+        self.assertEqual(len(device_pkgs), 1)
+        self.assertEqual(len(device_pkgs[0]["artifacts"]), 1)
 
         # Next successful fetch removes 2.15.0 from index -> 2.15.0 stays append-only as unavailable,
         # and 2.9.0 becomes is_latest among currently available versions.
@@ -84,7 +89,7 @@ class ContractV2Tests(unittest.TestCase):
             {"packages-stable"},
             "2026-12-11T00:00:00Z",
         )
-        by_ver2 = {p["version"]: p for p in second["packages"]}
+        by_ver2 = {p["version"]: p for p in second["packages"] if p["package_name"] == "torch"}
         self.assertEqual(by_ver2["2.15.0+rocm10.2.0"]["availability"], "unavailable")
         self.assertFalse(by_ver2["2.15.0+rocm10.2.0"]["is_latest"])
         self.assertEqual(by_ver2["2.9.0+rocm10.0.0"]["availability"], "available")
@@ -108,11 +113,24 @@ class ContractV2Tests(unittest.TestCase):
             "2026-12-11T00:00:00Z",
             failed_source_ids={"packages-nightly"},
         )
-        by_ch = {p["channel"]: p for p in partial["packages"]}
+        by_ch = {p["channel"]: p for p in partial["packages"] if p["package_name"] == "torch"}
         self.assertEqual(by_ch["stable"]["availability"], "available")
         self.assertIn("nightly", by_ch)
         self.assertEqual(by_ch["nightly"]["availability"], "unknown")
         self.assertEqual(partial["sources"]["packages-nightly"]["collection_status"], "failed")
+
+        # Reverse partial failure: nightly succeeds, stable fails -> stable stays unknown (not unavailable!)
+        reverse = build_package_observations(
+            initial,
+            [_snapshot("nightly", channel="nightly", retention="rolling", torch_versions=("2.16.0a0+rocm10.4.0a20261211",), observed_at="2026-12-11T00:00:00Z")],
+            {"packages-nightly"},
+            "2026-12-11T00:00:00Z",
+            failed_source_ids={"packages-stable"},
+        )
+        by_ch2 = {p["channel"]: p for p in reverse["packages"] if p["package_name"] == "torch"}
+        self.assertEqual(by_ch2["stable"]["availability"], "unknown")
+        self.assertEqual(by_ch2["nightly"]["availability"], "available")
+        self.assertEqual(by_ch2["nightly"]["version"], "2.16.0a0+rocm10.4.0a20261211")
 
     def test_metadata_is_attributed_per_artifact_preserving_markers(self):
         raw_meta = (
@@ -137,7 +155,8 @@ class ContractV2Tests(unittest.TestCase):
             "2026-12-11T00:00:00Z",
             metadata_by_url={url: parsed},
         )
-        artifact = obs["packages"][0]["artifacts"][0]
+        torch_rec = next(p for p in obs["packages"] if p["package_name"] == "torch")
+        artifact = torch_rec["artifacts"][0]
         self.assertEqual(artifact["metadata_status"], "collected")
         self.assertEqual(artifact["metadata"]["source_url"], url + ".metadata")
 
@@ -229,6 +248,102 @@ class ContractV2Tests(unittest.TestCase):
         obs["packages"][0]["artifacts"][0]["metadata_status"] = "collected"
         with self.assertRaisesRegex(ValueError, "Inconsistent artifact metadata status"):
             validate_package_observations(obs)
+
+    def test_migrates_stable_history_without_fabricating_wheel_urls(self):
+        obs = build_package_observations(
+            None,
+            [_snapshot("stable", torch_versions=("2.15.0+rocm10.2.0",), observed_at="2026-12-11T00:00:00Z")],
+            {"packages-stable"},
+            "2026-12-11T00:00:00Z",
+        )
+        history_v1 = {
+            "sources": {"packages-stable": {"platform": "windows", "channel": "stable", "url": "https://stable.repo.amd.com/rocm/whl-next/", "observed_at": "2026-12-11T00:00:00Z"}},
+            "candidates": [
+                {
+                    "distribution_family": "therock",
+                    "platform": "windows",
+                    "channel": "stable",
+                    "rocm_version": "10.0.0",
+                    "torch_version": "2.13.0+rocm10.0.0",
+                    "torchvision_version": "0.28.0+rocm10.0.0",
+                    "torchaudio_version": "2.11.0.2+rocm10.0.0",
+                    "python_tags": ["cp312", "cp313"],
+                    "gfx_targets": ["gfx1100"],
+                    "source_id": "packages-stable",
+                    "first_observed_at": "2026-08-26T00:00:00Z",
+                    "last_observed_at": "2026-12-11T00:00:00Z",
+                }
+            ],
+        }
+        migrated = migrate_stable_history_observations(obs, history_v1)
+        validate_package_observations(migrated)
+        by_id = {p["id"]: p for p in migrated["packages"]}
+        hist_torch = by_id["therock:windows:stable:torch:2.13.0+rocm10.0.0"]
+        self.assertEqual(hist_torch["record_kind"], "historical")
+        self.assertEqual(hist_torch["availability"], "unknown")
+        self.assertFalse(hist_torch["is_latest"])
+        self.assertEqual(hist_torch["artifacts"], [])
+        self.assertEqual(hist_torch["first_observed_at"], "2026-08-26T00:00:00Z")
+        self.assertEqual(hist_torch["observed_python_tags"], ["cp312", "cp313"])
+
+    def test_v2_version_history_uses_active_observations_for_availability(self):
+        obs = build_package_observations(
+            None,
+            [_snapshot("stable", torch_versions=("2.15.0+rocm10.2.0",))],
+            {"packages-stable"},
+            "2026-12-11T00:00:00Z",
+        )
+        vh_v1 = {
+            "schema_version": 1,
+            "generated_at": "2026-12-11T00:00:00Z",
+            "sources": {},
+            "releases": [
+                {
+                    "id": "therock:7.14.1",
+                    "distribution_family": "therock",
+                    "platform": "windows",
+                    "platform_evidence": {"windows": {"support": "unknown", "package_available": True, "ci_verified": None, "documentation_status": "available", "documentation_url": "https://example.test/doc"}},
+                    "version": "7.14.1",
+                    "channel": "stable",
+                    "release_date": "2026-08-31",
+                    "lifecycle": "historical",
+                    "documentation_status": "available",
+                    "documentation_url": "https://example.test/doc",
+                    "source_ids": [],
+                    "gpu_support_observations": 1,
+                    "framework_support_observations": 0,
+                    "package_artifacts": 10,
+                    "first_observed_at": "2026-08-31T00:00:00Z",
+                    "last_observed_at": "2026-12-11T00:00:00Z",
+                },
+                {
+                    "id": "therock:10.2",
+                    "distribution_family": "therock",
+                    "platform": "windows",
+                    "platform_evidence": {"windows": {"support": "unknown", "package_available": True, "ci_verified": None, "documentation_status": "available", "documentation_url": "https://example.test/doc"}},
+                    "version": "10.2",
+                    "channel": "stable",
+                    "release_date": "2026-11-18",
+                    "lifecycle": "current",
+                    "documentation_status": "available",
+                    "documentation_url": "https://example.test/doc",
+                    "source_ids": [],
+                    "gpu_support_observations": 1,
+                    "framework_support_observations": 0,
+                    "package_artifacts": 154,
+                    "first_observed_at": "2026-11-18T00:00:00Z",
+                    "last_observed_at": "2026-12-11T00:00:00Z",
+                },
+            ],
+            "therock_gpu_support": [],
+        }
+        v2_vh = build_v2_version_history(vh_v1, package_observations=obs)
+        validate_v2_version_history(v2_vh)
+        by_id = {r["id"]: r for r in v2_vh["releases"]}
+        self.assertEqual(by_id["therock:7.14.1"]["availability"], "unknown")
+        self.assertFalse(by_id["therock:7.14.1"]["is_latest"])
+        self.assertEqual(by_id["therock:10.2"]["availability"], "available")
+        self.assertTrue(by_id["therock:10.2"]["is_latest"])
 
 
 if __name__ == "__main__":

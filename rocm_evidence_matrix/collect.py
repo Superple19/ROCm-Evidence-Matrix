@@ -19,7 +19,7 @@ from .render import write_rendered_document
 from .source_cache import CachedSourceReader, SourceCache
 from .source_adapter import collection_status, run_source_adapter, utc_now
 from .persistence import atomic_write_json, atomic_write_text
-from .v2 import build_package_observations, build_v2_documentation, build_v2_matrix, build_v2_version_history, write_v2_catalog
+from .v2 import build_package_observations, build_v2_documentation, build_v2_matrix, build_v2_version_history, migrate_stable_history_observations, write_v2_catalog
 from .validation import (
     validate_collection_status,
     validate_compatibility_matrix,
@@ -702,6 +702,7 @@ def _write_v2_outputs(args, observed_at):
         passed_source_ids,
         observed_at,
     )
+    observations = migrate_stable_history_observations(observations, read_json(args.history_output))
     validate_package_observations(observations)
     write_json(observations, obs_path)
     print(f"Wrote {obs_path}")
@@ -722,7 +723,7 @@ def _write_v2_outputs(args, observed_at):
 
     vh_v1 = read_json(args.version_history_output)
     if vh_v1 is not None:
-        vh_v2 = build_v2_version_history(vh_v1)
+        vh_v2 = build_v2_version_history(vh_v1, package_observations=observations)
         validate_v2_version_history(vh_v2)
         write_json(vh_v2, v2_dir / "version-history.json")
         print(f"Wrote {v2_dir / 'version-history.json'}")

@@ -66,7 +66,7 @@ def _rocm_version_for(package_name: str, version: str) -> str | None:
     match = _ROCM_VERSION_RE.search(str(version or ""))
     if match:
         return match.group(1)
-    if package_name in {"rocm", "rocm-sdk-core", "rocm-sdk-libraries", "rocm-sdk-devel"}:
+    if package_name in {"rocm", "rocm-sdk-core", "rocm-sdk-libraries", "rocm-sdk-devel"} or package_name.startswith("rocm-sdk-device-"):
         return str(version)
     return None
 
@@ -89,10 +89,6 @@ def _observed_device_packages(snapshot: dict, package_name: str) -> dict[str, li
         if names:
             observed[gfx] = sorted(names)
     return {gfx: observed[gfx] for gfx in sorted(observed)}
-
-
-def _is_device_package(name: str) -> bool:
-    return name.startswith(("rocm-sdk-device-", "amd-torch-device-", "amd-torchvision-device-"))
 
 
 def _assign_is_latest(records: list[dict]) -> None:
@@ -199,7 +195,7 @@ def build_package_observations(
         sources[sid] = source_entry
 
         for package_name, raw_artifacts in sorted((snapshot.get("packages") or {}).items()):
-            if _is_device_package(package_name) or not raw_artifacts:
+            if not raw_artifacts:
                 continue
             by_version: dict[str, list[dict]] = {}
             for art in raw_artifacts:
@@ -276,6 +272,115 @@ def build_package_observations(
     }
 
 
+def migrate_stable_history_observations(observations: dict, history_v1: dict | None) -> dict:
+    """Backfill historical TheRock Stable versions and first_observed_at without fabricating wheel URLs."""
+
+    if not history_v1:
+        return observations
+    sources = {k: dict(v) for k, v in (observations.get("sources") or {}).items()}
+    records = {item["id"]: dict(item) for item in observations.get("packages", ())}
+    history_sources = history_v1.get("sources") or {}
+
+    grouped: dict[tuple[str, str, str, str], dict] = {}
+    for cand in history_v1.get("candidates", ()):
+        if cand.get("distribution_family") != "therock" or cand.get("channel") != "stable":
+            continue
+        platform = cand.get("platform")
+        if platform not in {"windows", "linux"}:
+            continue
+        sid = cand.get("source_id")
+        if not sid:
+            continue
+        first_at = cand.get("first_observed_at")
+        last_at = cand.get("last_observed_at")
+        py_tags = list(cand.get("python_tags") or ())
+        gfx_targets = list(cand.get("gfx_targets") or ())
+        pairs = (
+            ("torch", cand.get("torch_version")),
+            ("torchvision", cand.get("torchvision_version")),
+            ("torchaudio", cand.get("torchaudio_version")),
+            ("rocm", cand.get("rocm_version")),
+        )
+        for pkg_name, ver in pairs:
+            if not ver:
+                continue
+            key = (platform, "stable", pkg_name, ver)
+            entry = grouped.get(key)
+            if entry is None:
+                grouped[key] = {
+                    "source_id": sid,
+                    "rocm_version": cand.get("rocm_version"),
+                    "first_observed_at": first_at,
+                    "last_observed_at": last_at,
+                    "python_tags": set(py_tags),
+                    "gfx_targets": set(gfx_targets),
+                }
+            else:
+                if first_at and (not entry["first_observed_at"] or first_at < entry["first_observed_at"]):
+                    entry["first_observed_at"] = first_at
+                if last_at and (not entry["last_observed_at"] or last_at > entry["last_observed_at"]):
+                    entry["last_observed_at"] = last_at
+                entry["python_tags"].update(py_tags)
+                entry["gfx_targets"].update(gfx_targets)
+
+    for (platform, channel, pkg_name, ver), info in grouped.items():
+        rec_id = f"therock:{platform}:{channel}:{pkg_name}:{ver}"
+        existing_rec = records.get(rec_id)
+        if existing_rec is not None:
+            if info["first_observed_at"] and info["first_observed_at"] < existing_rec["first_observed_at"]:
+                existing_rec["first_observed_at"] = info["first_observed_at"]
+            continue
+        sid = info["source_id"]
+        if sid not in sources:
+            hsrc = history_sources.get(sid) or {}
+            sources[sid] = {
+                "id": sid,
+                "distribution_family": "therock",
+                "platform": hsrc.get("platform", platform),
+                "channel": hsrc.get("channel", channel),
+                "url": hsrc.get("url", "https://stable.repo.amd.com/rocm/whl-next/"),
+                "observed_at": hsrc.get("observed_at") or info["last_observed_at"] or observations["generated_at"],
+                "collection_status": "not_collected",
+            }
+        records[rec_id] = {
+            "id": rec_id,
+            "distribution_family": "therock",
+            "platform": platform,
+            "channel": channel,
+            "record_kind": "historical",
+            "availability": "unknown",
+            "is_latest": False,
+            "package_name": pkg_name,
+            "version": ver,
+            "rocm_version": info["rocm_version"],
+            "source_id": sid,
+            "first_observed_at": info["first_observed_at"] or observations["generated_at"],
+            "last_observed_at": info["last_observed_at"] or observations["generated_at"],
+            "artifacts": [],
+            "observed_device_packages": {},
+            "observed_python_tags": sorted(info["python_tags"]),
+            "observed_gfx_targets": sorted(info["gfx_targets"]),
+        }
+
+    package_list = sorted(
+        records.values(),
+        key=lambda r: (
+            r["distribution_family"],
+            r["platform"],
+            r["channel"],
+            r["package_name"],
+            version_key(r["version"]),
+            r["id"],
+        ),
+    )
+    _assign_is_latest(package_list)
+    return {
+        **observations,
+        "sources": {k: sources[k] for k in sorted(sources)},
+        "packages": package_list,
+    }
+
+
 def build_v2_matrix(matrix_v1: dict) -> dict:
     """Project compatibility matrix into Contract v2 without top-level Windows aliases."""
 
@@ -322,21 +427,62 @@ def build_v2_documentation(documentation_v1: dict) -> dict:
     }
 
 
-def build_v2_version_history(version_history_v1: dict) -> dict:
+def _matches_release_rocm(observed_rocm: str | None, release_version: str) -> bool:
+    if not observed_rocm or not release_version:
+        return False
+    base = re.match(r"(\d+(?:\.\d+){1,2})", str(observed_rocm))
+    if not base:
+        return False
+    observed_base = base.group(1)
+    if observed_base == release_version:
+        return True
+    obs_series = ".".join(observed_base.split(".")[:2])
+    rel_series = ".".join(release_version.split(".")[:2])
+    if len(release_version.split(".")) == 2 and obs_series == release_version:
+        return True
+    if len(observed_base.split(".")) == 2 and rel_series == observed_base:
+        return True
+    return False
+
+
+def build_v2_version_history(version_history_v1: dict, package_observations: dict | None = None) -> dict:
     """Project version history into Contract v2 with orthogonal availability/is_latest/record_kind."""
+
+    active_rocm_by_scope: dict[tuple[str, str], set[str]] = {}
+    if package_observations is not None:
+        for pkg in package_observations.get("packages", ()):
+            if (
+                pkg.get("distribution_family") == "therock"
+                and pkg.get("record_kind") == "active"
+                and pkg.get("availability") == "available"
+                and pkg.get("rocm_version")
+            ):
+                active_rocm_by_scope.setdefault((pkg["platform"], pkg["channel"]), set()).add(pkg["rocm_version"])
 
     releases = []
     for item in version_history_v1.get("releases", ()):
         family = item["distribution_family"]
         platform = item["platform"]
+        channel = item["channel"]
+        version = item["version"]
         platform_evidence = item.get("platform_evidence") or {}
         plat_ev = platform_evidence.get(platform) or {}
         pkg_avail = plat_ev.get("package_available")
+        pkg_count = item.get("package_artifacts", 0)
         if family == "legacy":
             availability = "unknown"
             record_kind = "historical"
+        elif package_observations is not None:
+            observed_versions = active_rocm_by_scope.get((platform, channel), set())
+            if any(_matches_release_rocm(obs_ver, version) for obs_ver in observed_versions):
+                availability = "available"
+            elif pkg_count > 0:
+                availability = "unknown"
+            else:
+                availability = "unavailable"
+            record_kind = "active"
         else:
-            availability = "available" if pkg_avail else "unavailable"
+            availability = "available" if pkg_avail else ("unknown" if pkg_count > 0 else "unavailable")
             record_kind = "active"
         releases.append(
             {
@@ -344,8 +490,8 @@ def build_v2_version_history(version_history_v1: dict) -> dict:
                 "distribution_family": family,
                 "platform": platform,
                 "platform_evidence": {k: dict(v) for k, v in platform_evidence.items()},
-                "version": item["version"],
-                "channel": item["channel"],
+                "version": version,
+                "channel": channel,
                 "release_date": item.get("release_date"),
                 "record_kind": record_kind,
                 "availability": availability,
@@ -355,7 +501,7 @@ def build_v2_version_history(version_history_v1: dict) -> dict:
                 "source_ids": list(item.get("source_ids", ())),
                 "gpu_support_observations": item.get("gpu_support_observations", 0),
                 "framework_support_observations": item.get("framework_support_observations", 0),
-                "package_artifacts": item.get("package_artifacts", 0),
+                "package_artifacts": pkg_count,
                 "first_observed_at": item["first_observed_at"],
                 "last_observed_at": item["last_observed_at"],
             }

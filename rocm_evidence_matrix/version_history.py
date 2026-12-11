@@ -320,6 +320,7 @@ def attach_therock_package_evidence(version_history, package_snapshots=(), histo
         for item in (history or {}).get("candidates", [])
         if item.get("distribution_family") == "therock"
     ]
+    active_source_ids = set()
     snapshot_artifacts = {}
     for snapshot in package_snapshots or ():
         source = snapshot.get("source") or {}
@@ -329,6 +330,8 @@ def attach_therock_package_evidence(version_history, package_snapshots=(), histo
         channel = source.get("channel")
         if not platform or not channel:
             continue
+        if source.get("id"):
+            active_source_ids.add(f"packages-{source['id']}")
         for artifacts in (snapshot.get("packages") or {}).values():
             for artifact in artifacts or ():
                 ver = artifact.get("version")
@@ -355,12 +358,17 @@ def attach_therock_package_evidence(version_history, package_snapshots=(), histo
             and item.get("channel") == channel
             and _matches_release_version(item.get("rocm_version"), version)
         ]
+        active_matching_candidates = [
+            item
+            for item in matching_candidates
+            if not active_source_ids or item.get("source_id") in active_source_ids
+        ]
         matching_snapshot_count = sum(
             1
             for observed_ver in snapshot_artifacts.get((platform, channel), ())
             if _matches_release_version(observed_ver, version)
         )
-        available = any(item.get("artifact_available") for item in matching_candidates) or matching_snapshot_count > 0
+        available = any(item.get("artifact_available") for item in active_matching_candidates) or matching_snapshot_count > 0
         artifact_count = max(matching_snapshot_count, len(matching_candidates))
         if artifact_count > 0 or available:
             release["package_artifacts"] = max(release.get("package_artifacts", 0), artifact_count)
