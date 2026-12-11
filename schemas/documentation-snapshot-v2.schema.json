@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Superple19/rocm-evidence-matrix/schemas/documentation-snapshot-v2.schema.json",
+  "title": "ROCm documentation snapshot (Contract v2)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "last_observed_at", "sources", "products", "platforms", "framework_compatibility"],
+  "properties": {
+    "schema_version": {"const": 2},
+    "last_observed_at": {"type": "string", "format": "date-time"},
+    "sources": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "url", "preferred_url", "fallback_used", "observed_at"],
+        "properties": {
+          "id": {"type": "string"},
+          "url": {"type": "string", "format": "uri"},
+          "preferred_url": {"type": "string", "format": "uri"},
+          "fallback_used": {"type": "boolean"},
+          "observed_at": {"type": "string", "format": "date-time"}
+        }
+      }
+    },
+    "products": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "category", "architecture", "gfx", "source_id"],
+        "properties": {
+          "name": {"type": "string"},
+          "category": {"enum": ["instinct", "radeon", "radeon_pro", "apu"]},
+          "architecture": {"type": "string"},
+          "gfx": {"type": "string", "pattern": "^gfx[0-9a-z]+$"},
+          "graphics_model": {"type": "string"},
+          "source_id": {"type": "string"}
+        }
+      }
+    },
+    "platforms": {
+      "type": "object",
+      "required": ["windows", "linux"],
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["release_support", "therock_status"],
+        "properties": {
+          "release_support": {"type": "array"},
+          "therock_status": {"type": "array"}
+        }
+      }
+    },
+    "framework_compatibility": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["torch_series", "torchaudio_series", "torchvision_series", "source_id"],
+        "properties": {
+          "torch_series": {"type": "string"},
+          "torchaudio_series": {"type": "string"},
+          "torchvision_series": {"type": "string"},
+          "source_id": {"type": "string"}
+        }
+      }
+    }
+  }
+}
