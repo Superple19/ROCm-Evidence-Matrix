@@ -1,27 +1,16 @@
 # Schema versioning policy
 
-Every committed machine-readable document has a top-level integer
-`schema_version`. The schema file is the normative contract for that document.
+Each machine-readable artifact has an integer `schema_version` governed by
+its JSON schema. The bundle manifest's `contract_version` describes the
+consumer boundary across all artifacts.
 
-## Compatible changes
+Optional additive fields may remain within the existing contract. A breaking
+artifact change such as a removed required field, changed type, identity, or
+meaning requires a new bundle contract and an updated minimum Manager
+version. Preserve migration instructions and the previous artifact schema
+when consumers need them. Platform evidence is represented in the
+artifact's `platform_evidence` or `platforms` object.
 
-Keep the existing schema version for additive changes that do not change the
-meaning of existing fields. Consumers must ignore unknown fields and continue
-to reject missing required fields.
-
-## Breaking changes
-
-Increment the schema version when a field is removed, its meaning or type
-changes, an identity format changes, or a required relationship changes. Keep
-the previous schema and provide a migration path for committed data.
-
-## Platform evidence
-
-New platform-specific evidence belongs under `platform_evidence` or
-`platforms`. The existing `windows_*` fields are compatibility aliases for
-older consumers and must remain value-equivalent until a future schema version
-removes them.
-
-Generated Markdown is not versioned as an API. Consumers should use the JSON
-files listed by `data/catalog.json` and validate them against the referenced
-schema before consuming them.
+Generated Markdown is presentation output. Read the JSON artifacts listed by
+the bundle's catalog. See the [data contract](CONTRACT.md) for the release
+format and compatibility rules.

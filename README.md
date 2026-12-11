@@ -1,54 +1,21 @@
 # ROCm Evidence Matrix
 
-ROCm Evidence Matrix is an unofficial, community-maintained evidence catalog for ROCm package availability across platforms. It integrates official documentation, observed artifacts, and historical source observations into machine-readable package candidates. TheRock is the actively supported distribution family. Legacy ROCm and HIP SDK records remain available as historical archive evidence.
+ROCm Evidence Matrix is an unofficial, community-maintained catalog of package
+observations and documentation for ROCm on Windows and Linux. It collects all
+published packages, versions, and artifacts for the configured TheRock Stable
+and Nightly indexes. Stable history is append-only. Nightly retains the entire
+current index and replaces the previous successful run when collection succeeds.
 
-The Python package namespace is `rocm_evidence_matrix`.
+The Matrix publishes upstream observations and documented support separately.
+Dependency resolution, installation, runtime checks, and hardware testing are
+performed locally by consumers such as ROCm Stack Manager. See the
+[product specification](docs/SPECIFICATION.md), [data contract](docs/CONTRACT.md),
+[architecture](docs/architecture.md), and [sources](docs/sources.md).
+Legacy ROCm and HIP SDK evidence is preserved in the archive tag
+`archive/v1-legacy-last`.
 
-The repository keeps machine-readable observations separate from generated documentation. A candidate is an observed package combination, not an automatic compatibility claim. Package availability does not imply that a package resolves, imports, or works on physical hardware.
-
-## Current scope
-
-The collector reads official AMD and TheRock stable and nightly sources, with
-legacy and historical archives refreshed explicitly. It:
-
-- Discovers exact `gfx` targets from `rocm-sdk-device-{gfx}` packages.
-- Records platform-specific wheel filenames, versions, Python tags, ABI tags, platform tags, URLs, and observation times.
-- Records ROCm package artifacts and optional external extension artifacts, including PyTorch device wheels and Triton.
-- Checks whether ROCm, PyTorch, and TorchVision device packages exist for each target.
-- Reports device-package aliases without matching complete targets as separate observed artifacts.
-- Keeps every platform ABI variant for the latest observed version of each package.
-- Collects released platform support and product-to-GFX mappings from AMD documentation.
-- Collects TheRock Build Passing, Sanity Tested, and Release Ready status by platform.
-- Integrates the evidence by exact GFX target without promoting availability to compatibility.
-- Classifies each source independently by distribution family, platform, and configured channel.
-- Preserves observed package sets in an append-only historical catalog.
-- Preserves legacy Windows HIP SDK release support, versioned GPU support, and pre-multi-arch Windows PyTorch artifacts as archive data.
-- Preserves legacy Linux manylinux wheel artifacts without treating them as an actively maintained resolver path.
-- Validates consumer profiles and keeps ComfyUI extension policy separate from core package evidence.
-- Collects extension package artifacts independently from PyPI, simple indexes, or explicitly configured release APIs.
-- Keeps local runtime and hardware diagnostics outside the published catalog.
-- Generates a Markdown availability summary from the JSON snapshots.
-
-## Privacy and sharing boundary
-
-The Matrix collector reads only the public upstream sources explicitly listed
-in its configuration. It does not inspect a user's machine, run probes on a
-user's GPU, collect telemetry, or receive local runtime results automatically.
-Runtime and hardware commands operate on a user-selected local environment and
-write results locally. The Matrix has no upload client, submission endpoint, or
-local-diagnostic intake, and those records are never added to the shared catalog.
-
-Official documentation sources and their evidence boundaries are listed in [docs/sources.md](docs/sources.md). The data boundaries and processing layers are documented in [docs/architecture.md](docs/architecture.md), the machine-readable consumer contract is in [docs/consumer-contract.md](docs/consumer-contract.md), and the ComfyUI Manager boundary is in [docs/manager-boundary.md](docs/manager-boundary.md). Schema changes follow [docs/schema-versioning.md](docs/schema-versioning.md).
-
-Current generated views:
-
-- [Integrated compatibility matrix](docs/generated/compatibility-matrix.md)
-- [Package availability](docs/generated/package-availability.md)
-- [Historical package candidates](docs/generated/history.md)
-- [Optional extension artifact history](docs/generated/extension-history.md)
-- [Extension artifact catalog](docs/generated/extension-catalog.md)
-- [Legacy platform ROCm support](docs/generated/legacy/legacy-windows.md)
-- [Legacy Linux ROCm artifacts](docs/generated/legacy/legacy-linux.md)
+The collector reads configured public sources. Local diagnostics, credentials,
+and GPU results stay outside the published catalog.
 
 ## Development environment
 
@@ -70,22 +37,44 @@ uv sync --extra dev
 `uv.lock`. The collector does not install ROCm, PyTorch, or other
 target-environment packages into the project environment.
 
-## Immutable catalog bundles
-
-Build and verify the versioned catalog bundle used by external consumers:
+## Collect and rebuild
 
 ```powershell
-uv run --locked rocm-matrix bundle `
-  --output dist/rocm-matrix-catalog-2026.09.07.zip `
-  --bundle-version 2026.09.07
-uv run --locked rocm-matrix verify-bundle `
-  dist/rocm-matrix-catalog-2026.09.07.zip
+uv run --locked rocm-matrix collect therock
+uv run --locked rocm-matrix collect extensions
+uv run --locked rocm-matrix build
+uv run --locked rocm-matrix catalog
+uv run --locked rocm-matrix check
 ```
 
-The bundle contains the catalog, generated evidence, application profiles, and
-schemas. Its manifest records the Matrix commit, contract version, manager
-compatibility, and SHA-256 for every artifact. Consumers should select a
-specific bundle rather than treating the `main` branch as a data API.
+To rebuild from cached responses, replace the collection commands with
+`normalize therock` and `normalize extensions`, then run the same downstream
+commands. To collect one complete package source, pass `--source nightly` to
+`collect therock`. Failed sources retain prior observations with `unknown`
+availability, and their failures are recorded in `data/therock/status.json`.
+
+Raw response bytes are cached under `.cache/sources/<sha256>`. The
+`data/observations/source-manifest.json` records response hashes, validator
+headers, and observation times. Generated JSON is written to `data/` and
+Markdown to `docs/generated/`. Git tracks the code, schemas, and publication
+workflow. GitHub Releases distribute the generated JSON in catalog ZIPs.
+
+## Immutable catalog bundles
+
+After building the catalog, choose a bundle version in `YYYY.MM.DD` format:
+
+```powershell
+$version = "YYYY.MM.DD"
+$bundle = "dist/rocm-matrix-catalog-$version.zip"
+uv run --locked rocm-matrix bundle --output $bundle --bundle-version $version
+uv run --locked rocm-matrix verify-bundle $bundle
+```
+
+Contract v2 bundles contain the manifest, catalog, evidence, and schemas.
+Consumers should use a pinned Release ZIP. See the
+[consumer contract](docs/consumer-contract.md) and
+[release transition notes](docs/CONTRACT.md#2-distribution--raw-evidence-retention-policy)
+for the transition from the published Contract v1 assets.
 
 ## Development quality checks
 
@@ -109,10 +98,8 @@ uv run deptry .
 uv run vulture rocm_evidence_matrix tests --min-confidence 100
 ```
 
-`ruff check` and `pyright` are required CI gates. Pyright stays in basic mode;
-the only remaining Matrix warnings are for optional Torch imports used by
-target-environment probes. Formatting, dependency analysis, and dead-code
-analysis remain advisory. Do not
+`ruff check` and `pyright` are required CI gates. Formatting, dependency
+analysis, and dead-code analysis remain advisory. Do not
 run `ruff format --fix` across the repository as part of a functional change;
 formatting cleanup must be reviewed as a separate diff. Vulture findings may
 be false positives for CLI entry points, dynamic adapters, and data-driven
@@ -121,75 +108,8 @@ development-only and are not installed for users who install the runtime
 package without the `dev` extra. Import Linter remains intentionally deferred;
 it can be added later without changing runtime code.
 
-## Collect data
-
-Collect actively supported TheRock evidence, then build integrated data and documentation:
-
-```powershell
-uv run rocm-matrix collect therock
-uv run rocm-matrix collect extensions  # Explicit PyPI/simple-index/GitHub extension artifact refresh
-uv run rocm-matrix collect legacy  # Explicit archive refresh; not part of the active default workflow
-uv run rocm-matrix build
-```
-
-Each `collect` command fetches source responses and normalizes that distribution family. TheRock collection is the active workflow; legacy collection is an explicit archive maintenance command. After changing a parser, rebuild every downstream stage from the local cache without network access:
-
-```powershell
-uv run rocm-matrix normalize therock
-uv run rocm-matrix normalize extensions
-uv run rocm-matrix normalize legacy
-uv run rocm-matrix integrate
-uv run rocm-matrix render
-```
-
-`integrate` writes the machine-readable matrix, while `render` writes Markdown from normalized and integrated data. `build` remains a convenience command that runs both stages.
-
-Run the offline quality gate after collection or parser changes:
-
-```powershell
-uv run rocm-matrix check
-```
-
-It validates every catalog artifact, profile, standalone evidence file, and generated Markdown view without making network requests.
-
-Each collection command writes its source results to `data/therock/status.json` or `data/legacy/archive/status.json`. A failed source does not stop unrelated adapters, and its previously collected evidence is retained. The command exits unsuccessfully after all adapters finish if any source failed.
-
-Raw responses are stored by SHA-256 under the ignored `.cache/sources/` directory. `data/observations/source-manifest.json` records each URL, content hash, validator headers, encoding, and observation time. Later collections send conditional requests when an `ETag` or `Last-Modified` value is available and reuse the cached body when the source has not changed.
-
-Source adapters prefer official machine-readable data or source markup when available. Declared rendered-page fallbacks remain independently validated, and normalized source records identify the URL that succeeded and whether fallback was required.
-
-TheRock package snapshots are written to `data/therock/snapshots/` with explicit platform metadata. Legacy Windows and Linux evidence is archived under `data/legacy/archive/`. Shared documentation, version history, the live package catalog, and the integrated view remain under `data/`. Generated Markdown is stored under `docs/generated/`, with legacy documents under `docs/generated/legacy/`.
-
-ComfyUI extension artifacts are collected separately with explicit source configuration. They are stored in `data/extensions/snapshots/` and normalized into `data/extensions/catalog.json`. Each exact wheel or source artifact receives a deterministic extension candidate ID and records its build tag, dependency metadata, SHA-256 when the upstream provides one, URL, source ID, and observation time. The catalog does not claim Torch/ROCm/HIP/GFX ABI compatibility. Manager must perform any installation or runtime validation separately. Optional GitHub release adapters are disabled by default and must be selected explicitly.
-
-Each collection replaces the current snapshots and merges every observed compatible package set into the history catalog. A candidate remains in the catalog if its upstream artifact later disappears, while its current availability is updated separately.
-
-Historical candidates retain an immutable `distribution_family` (`therock` or `legacy`). The generated history view computes `lifecycle` as `current` for the newest known ROCm build within each distribution family and channel, and `historical` for older builds. Lifecycle is derived state and is not part of the source observation identity.
-
-Version discovery combines TheRock releases and `version.json` with the official ROCm release list and versioned Windows documentation branches. The resulting view keeps declared Windows support separate from documentation availability: `archive_missing` means that no matching archived document was discovered, while `unsupported` requires an explicit Windows support statement.
-
-Limit collection to dedicated source IDs when developing a parser:
-
-```powershell
-uv run rocm-matrix collect therock --source nightly
-```
-
-## Consumer boundary
-
-Matrix only collects and publishes upstream package evidence. Candidate
-selection, pip dry-runs, installation, runtime checks, and physical GPU checks
-belong to the separate Manager project.
-
-The extension artifact catalog also covers bitsandbytes, Flash Attention, AITER, SageAttention, and Triton when their configured upstream sources expose artifacts. An absent record means `not_collected`, not unsupported. The Manager must keep these observations separate from the ComfyUI profile's compatibility claims.
-
-Compatibility profiles use `schemas/profile.schema.json`. They keep framework, runtime, extension, and option constraints separate from core evidence, classify each constraint as `required`, `optional`, or `conflicting`, and link claims to evidence IDs. A `verified` claim must include at least one evidence reference.
-
-The current ComfyUI profile is under `profiles/comfyui/`. Its extension profiles
-are optional policy inputs for Manager. Local diagnostics are outside the
-published Matrix catalog.
-
 ## Run tests
 
 ```powershell
-uv run python -m unittest discover -s tests -v
+uv run --locked python -m unittest discover -s tests -v
 ```
