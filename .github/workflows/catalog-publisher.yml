@@ -171,7 +171,7 @@ jobs:
           release_tag="${{ steps.release.outputs.release_tag }}"
           output="dist/rocm-matrix-catalog-${bundle_version}.zip"
           matrix_commit="$(git rev-parse HEAD)"
-          uv run --locked rocm-matrix bundle \
+          uv run --locked rocm-matrix bundle --contract-version 2 \
             --output "$output" \
             --bundle-version "$bundle_version" \
             --matrix-commit "$matrix_commit"

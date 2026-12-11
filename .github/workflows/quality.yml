@@ -82,6 +82,7 @@ jobs:
           bundle_version="$(date -u +%Y.%m.%d)"
           output="dist/rocm-matrix-catalog-${bundle_version}.zip"
           uv run --locked rocm-matrix bundle \
+            --contract-version 2 \
             --output "$output" \
             --bundle-version "$bundle_version" \
             --matrix-commit "$GITHUB_SHA"
