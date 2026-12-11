@@ -6,10 +6,25 @@
 
 ## 2. Distribution & Raw Evidence Retention Policy
 - **Git Repository**: Tracks source code, specifications (`docs/SPECIFICATION.md`, `docs/architecture.md`, `docs/CONTRACT.md`), JSON Schemas, `config/sources.json`, CI workflows, tests, and audit scripts. Generated observation datasets (`data/`, `docs/generated/`) are **not** committed to Git (uncompressed full-index JSON exceeds GitHub's 100 MiB file limit).
-- **GitHub Releases**: Immutable `ZIP_DEFLATED` catalog bundles (`dist/rocm-matrix-catalog-YYYY.MM.DD.zip`) are published as GitHub Release assets. `catalog-publisher.yml` seeds prior Stable append-only history from the latest Release bundle before each run.
-- **Bootstrap with no prior catalog release**: Attach the verified migration ZIP to a Release with a non-catalog tag, then dispatch the publisher with its exact `bootstrap_tag`, `bootstrap_asset`, and `bootstrap_sha256`. The workflow checks the ZIP digest and verifies that its Stable records and artifact URLs include the last Git-tracked dataset before restoring data.
-- **Transition from an existing Contract v1 release**: The publisher selects the latest published `catalog-YYYY.MM.DD` release before reading the bootstrap inputs. The published [`catalog-2026.12.11`](https://github.com/Superple19/ROCm-Evidence-Matrix/releases/tag/catalog-2026.12.11) asset uses Contract v1 and the current verifier rejects it. With that release selected, the publisher stops before collection or publication. A verified Contract v2 seed and a transition path that explicitly selects it are required for the first v2 publication over this history.
+- **GitHub Releases**: Immutable `ZIP_DEFLATED` catalog bundles (`dist/rocm-matrix-catalog-YYYY.MM.DD.zip`) are published as GitHub Release assets. On later runs, the publisher restores the most recent published Contract v2 catalog.
+- **First Contract v2 publication**: Attach a verified v2 seed ZIP to a Release with a non-catalog tag, then dispatch the publisher on `main` with its exact `bootstrap_tag`, `bootstrap_asset`, and `bootstrap_sha256`. The workflow verifies the ZIP digest and checks that the seed includes the last Git-tracked Stable records and artifact URLs. If the preceding catalog release uses Contract v1, the publisher validates the v1 Stable snapshot and history digests and carries its Stable wheel URLs forward as historical observations with `unknown` availability. This supports the transition from [`catalog-2026.12.11`](https://github.com/Superple19/ROCm-Evidence-Matrix/releases/tag/catalog-2026.12.11).
+- **Dry run**: Dispatch `catalog-publisher.yml` with `publish=false` and the same seed inputs. After the workflow validates the rebuilt bundle, dispatch with `publish=true` on `main`. A feature-branch push alone leaves the publication gate closed.
 - **Raw Evidence Retention**: `data/observations/source-manifest.json` (packaged inside every Release bundle) records every fetched URL's `sha256`, `etag`, `last_modified`, `observed_at`, and `encoding`. Raw response bodies under `.cache/sources/<sha256>` are uploaded as a GitHub Actions workflow artifact alongside each published Release bundle so responses remain independently verifiable after CI completes.
+
+After the workflow change is merged into `main`, register the local v2 seed
+under a non-catalog Release tag and run the publication dry run:
+
+```powershell
+$seed = "dist/rocm-matrix-catalog-2026.12.11.zip"
+$tag = "v2-migration-seed"
+$asset = Split-Path -Leaf $seed
+$sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $seed).Hash.ToLowerInvariant()
+gh release create $tag $seed --target main --prerelease --title "Contract v2 migration seed" --notes "Verified bootstrap input for the first Contract v2 catalog."
+gh workflow run catalog-publisher.yml --ref main -f publish=false -f "bootstrap_tag=$tag" -f "bootstrap_asset=$asset" -f "bootstrap_sha256=$sha"
+```
+
+After the dry run passes, use the same workflow inputs with `publish=true`.
+Later runs discover the published v2 catalog automatically.
 
 ## 3. Collection Run Binding (`run_id`)
 - Every collection run assigns a `run_id` recorded in `data/therock/status.json`, each written snapshot (`data/therock/snapshots/<id>.json`), and links `snapshot_sha256` and `root_response_sha256`.

@@ -11,13 +11,13 @@ on:
         default: true
         type: boolean
       bootstrap_tag:
-        description: "First publication only. Release tag holding the verified migration bundle"
+        description: "First Contract v2 publication. Release tag holding the verified migration bundle"
         type: string
       bootstrap_asset:
-        description: "First publication only. Exact migration bundle asset name"
+        description: "First Contract v2 publication. Exact migration bundle asset name"
         type: string
       bootstrap_sha256:
-        description: "First publication only. SHA-256 of the migration bundle"
+        description: "First Contract v2 publication. SHA-256 of the migration bundle"
         type: string
 
 permissions:
@@ -62,21 +62,26 @@ jobs:
           latest_tag="$(printf '%s\n' "$tags" | awk '/^catalog-[0-9][0-9][0-9][0-9]\.[0-9][0-9]\.[0-9][0-9]$/' | sort -r | sed -n '1p')"
           bundle=".tmp/previous-release/catalog.zip"
           bootstrap=false
-          if [[ -z "$latest_tag" ]]; then
+          seed_options=()
+          prior_contract=""
+          if [[ -n "$latest_tag" ]]; then
+            echo "Inspecting prior catalog Release ${latest_tag}..."
+            gh release download "$latest_tag" --pattern "rocm-matrix-catalog-${latest_tag#catalog-}.zip" --output "$bundle"
+            prior_contract="$(uv run --locked python scripts/seed_catalog_history.py "$bundle" --print-contract)"
+          fi
+          if [[ "$prior_contract" != "2" ]]; then
             if [[ -z "$BOOTSTRAP_TAG" || ! "$BOOTSTRAP_ASSET" =~ ^rocm-matrix-catalog-[A-Za-z0-9._-]+\.zip$ || ! "$BOOTSTRAP_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
-              echo "First publication requires a verified migration bundle (bootstrap_tag, bootstrap_asset, bootstrap_sha256)." >&2
+              echo "First Contract v2 publication requires bootstrap_tag, bootstrap_asset, and bootstrap_sha256." >&2
               exit 1
+            fi
+            seed_options+=(--bootstrap)
+            if [[ "$prior_contract" == "1" ]]; then
+              seed_options+=(--previous-v1 "$bundle")
+              bundle=".tmp/previous-release/bootstrap.zip"
             fi
             gh release download --pattern "$BOOTSTRAP_ASSET" --output "$bundle" -- "$BOOTSTRAP_TAG"
             printf '%s  %s\n' "$BOOTSTRAP_SHA256" "$bundle" | sha256sum --check --status
             bootstrap=true
-          else
-            echo "Restoring prior Stable history from Release ${latest_tag}..."
-            gh release download "$latest_tag" --pattern "rocm-matrix-catalog-${latest_tag#catalog-}.zip" --output "$bundle"
-          fi
-          seed_options=()
-          if [[ "$bootstrap" == "true" ]]; then
-            seed_options+=(--bootstrap)
           fi
           uv run --locked python scripts/seed_catalog_history.py "$bundle" "${seed_options[@]}"
           echo "bootstrap=$bootstrap" >> "$GITHUB_OUTPUT"

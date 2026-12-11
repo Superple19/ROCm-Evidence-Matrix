@@ -1,3 +1,4 @@
+import hashlib
 import json
 import unittest
 import zipfile
@@ -7,7 +8,7 @@ from tempfile import TemporaryDirectory
 from rocm_evidence_matrix.bundle import BundleError, build_bundle, verify_bundle
 from rocm_evidence_matrix.catalog import write_catalog
 from rocm_evidence_matrix.integration import build_compatibility_matrix
-from scripts.seed_catalog_history import seed_history
+from scripts.seed_catalog_history import read_contract, seed_history, stable_history
 
 
 class BundleTests(unittest.TestCase):
@@ -37,6 +38,9 @@ class BundleTests(unittest.TestCase):
             "sources": {}, "products": [],
         }
         (root / "data/documentation.json").write_text(json.dumps(documentation), encoding="utf-8")
+        (root / "data/package-observations.json").write_text(json.dumps({
+            "schema_version": 1, "generated_at": "2026-09-07T00:00:00Z", "sources": {}, "packages": [],
+        }), encoding="utf-8")
         (root / "data/matrix.json").write_text(
             json.dumps(build_compatibility_matrix(documentation, [])), encoding="utf-8"
         )
@@ -97,6 +101,58 @@ class BundleTests(unittest.TestCase):
             self.assertFalse(destination.exists())
             seed_history(bundle, destination, baseline={"packages": []})
             self.assertTrue((destination / "data/therock/status.json").is_file())
+
+    def test_bootstrap_archives_stable_urls_from_the_previous_v1_release(self):
+        with TemporaryDirectory() as directory:
+            root = self._root(directory)
+            seed = self._bundle(root, root / "seed.zip")
+            previous = root / "previous.zip"
+            assets = {"data/history.json": json.dumps({"candidates": []}).encode()}
+            old_urls = set()
+            for source_id, platform in (("stable", "windows"), ("stable-linux", "linux")):
+                url = f"https://example.test/{source_id}/old_pkg-1.0-py3-none-any.whl"
+                old_urls.add(url)
+                snapshot = {
+                    "schema_version": 1, "last_observed_at": "2026-09-06T00:00:00Z",
+                    "source": {
+                        "id": source_id, "distribution_family": "therock", "channel": "stable",
+                        "platform": platform, "url": f"https://example.test/{source_id}/",
+                    },
+                    "gfx_targets": [],
+                    "packages": {"old-pkg": [{
+                        "filename": "old_pkg-1.0-py3-none-any.whl", "version": "1.0",
+                        "python_tag": "py3", "abi_tag": "none", "platform_tag": "any", "url": url,
+                    }]},
+                }
+                assets[f"data/therock/snapshots/{source_id}.json"] = json.dumps(snapshot).encode()
+            manifest = {"contract_version": 1, "artifacts": [
+                {"path": name, "sha256": hashlib.sha256(content).hexdigest()}
+                for name, content in assets.items()
+            ]}
+            with zipfile.ZipFile(previous, "w") as archive:
+                archive.writestr("manifest.json", json.dumps(manifest))
+                for name, content in assets.items():
+                    archive.writestr(name, content)
+            self.assertEqual(read_contract(previous), 1)
+            self.assertEqual(read_contract(seed), 2)
+
+            destination = root / "restore"
+            seed_history(seed, destination, baseline={"packages": []}, previous_v1=previous)
+            document = json.loads((destination / "data/package-observations.json").read_bytes())
+            self.assertEqual({url for _, url in stable_history(document)[1]}, old_urls)
+            self.assertEqual({record["availability"] for record in document["packages"]}, {"unknown"})
+            self.assertEqual({record["record_kind"] for record in document["packages"]}, {"historical"})
+            write_catalog(destination)
+
+            invalid = root / "invalid.zip"
+            with zipfile.ZipFile(invalid, "w") as archive:
+                archive.writestr("manifest.json", json.dumps(manifest))
+                for name, content in assets.items():
+                    archive.writestr(name, content + b" " if name == "data/history.json" else content)
+            invalid_destination = root / "invalid"
+            with self.assertRaisesRegex(ValueError, "Previous release artifact digest mismatch"):
+                seed_history(seed, invalid_destination, baseline={"packages": []}, previous_v1=invalid)
+            self.assertFalse(invalid_destination.exists())
 
     def test_bundle_rejects_digest_mismatch(self):
         with TemporaryDirectory() as directory:
