@@ -201,7 +201,7 @@
       "gfx": "gfx1250"
     }
   ],
-  "last_observed_at": "2026-12-10T06:30:04Z",
+  "last_observed_at": "2026-12-11T08:17:35Z",
   "packages": {
     "amd-torch-device-gfx1010": [
       {
