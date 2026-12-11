@@ -21,7 +21,7 @@
       "relationship": "required",
       "name": "ROCm PyTorch package candidate",
       "value": {
-        "distribution_families": ["therock", "legacy"],
+        "distribution_families": ["therock"],
         "channels": ["stable", "nightly"]
       },
       "claim_status": "documented",
@@ -33,7 +33,8 @@
       "relationship": "required",
       "name": "PyTorch ROCm",
       "value": {
-        "torch_series": ["2.10", "2.11", "2.12", "2.13", "2.14"],
+        "min_torch_series": "2.10",
+        "documented_torch_series": ["2.13"],
         "selected_from": "history.candidates",
         "version_must_match_rocm_candidate": true
       },
