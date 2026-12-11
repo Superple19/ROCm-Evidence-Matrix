@@ -531,6 +531,133 @@ def validate_source_manifest(document):
             raise ValueError(f"Source response observation time must be UTC: {response['url']}")
 
 
+def validate_package_observations(document):
+    """Validate cross-field and semantic invariants for Contract v2 package observations."""
+
+    if document.get("schema_version") != 1:
+        raise ValueError("Unsupported package observations schema")
+    source_ids = set(document.get("sources", {}))
+    seen_ids = set()
+    latest = {}
+    for record in document.get("packages", []):
+        rec_id = record["id"]
+        if rec_id in seen_ids:
+            raise ValueError(f"Duplicate package observation: {rec_id}")
+        seen_ids.add(rec_id)
+        if record["source_id"] not in source_ids:
+            raise ValueError(f"Unknown package observation source: {record['source_id']}")
+        if record["distribution_family"] == "legacy" and record["record_kind"] != "historical":
+            raise ValueError(f"Legacy package observation must be historical: {rec_id}")
+        for artifact in record.get("artifacts", ()):
+            has_meta = artifact.get("metadata") is not None
+            if (artifact.get("metadata_status") == "collected") != has_meta:
+                raise ValueError(f"Inconsistent artifact metadata status: {rec_id}")
+        if record.get("availability") == "available":
+            scope = (record["distribution_family"], record["platform"], record["channel"], record["package_name"])
+            ver = version_key(record["version"])
+            if scope not in latest or ver > latest[scope]:
+                latest[scope] = ver
+    for record in document.get("packages", []):
+        scope = (record["distribution_family"], record["platform"], record["channel"], record["package_name"])
+        expected_latest = (
+            record.get("availability") == "available"
+            and scope in latest
+            and version_key(record["version"]) == latest[scope]
+        )
+        if record.get("is_latest") != expected_latest:
+            raise ValueError(f"Incorrect is_latest flag for {record['id']}")
+
+
+def validate_v2_compatibility_matrix(matrix):
+    """Validate semantic invariants for Contract v2 compatibility matrix."""
+
+    if matrix.get("schema_version") != 2:
+        raise ValueError("Unsupported v2 compatibility matrix schema")
+    source_ids = set(matrix.get("sources", {}))
+    seen = set()
+    for target in matrix.get("targets", []):
+        gfx = target.get("gfx")
+        if not gfx or gfx in seen:
+            raise ValueError("Compatibility matrix targets must have unique GFX identifiers")
+        seen.add(gfx)
+        for alias in ("windows_release_support", "therock_windows_status", "package_channels"):
+            if alias in target:
+                raise ValueError(f"Contract v2 matrix forbids top-level Windows alias: {alias}")
+        for platform_data in (target.get("platforms") or {}).values():
+            for field in ("release_support", "therock_status"):
+                entry = platform_data.get(field)
+                if entry and entry.get("source_id") not in source_ids:
+                    raise ValueError(f"Unknown {field} source for {gfx}")
+            for packages in (platform_data.get("package_channels") or {}).values():
+                if packages["source_id"] not in source_ids:
+                    raise ValueError(f"Unknown package source for {gfx}")
+
+
+def validate_v2_documentation_snapshot(snapshot):
+    """Validate semantic invariants for Contract v2 documentation snapshot."""
+
+    if snapshot.get("schema_version") != 2:
+        raise ValueError("Unsupported v2 documentation snapshot schema")
+    for alias in ("windows_release_support", "therock_windows_status"):
+        if alias in snapshot:
+            raise ValueError(f"Contract v2 documentation forbids top-level Windows alias: {alias}")
+    source_ids = set(snapshot.get("sources", {}))
+    for item in snapshot.get("products", ()):
+        if item.get("source_id") not in source_ids:
+            raise ValueError("Unknown source id in products")
+    for platform_data in (snapshot.get("platforms") or {}).values():
+        for field in ("release_support", "therock_status"):
+            for item in platform_data.get(field, ()):
+                if item.get("source_id") not in source_ids:
+                    raise ValueError(f"Unknown source id in {field}")
+
+
+def validate_v2_version_history(document):
+    """Validate semantic invariants for Contract v2 version history."""
+
+    if document.get("schema_version") != 2:
+        raise ValueError("Unsupported v2 version history schema")
+    source_ids = set(document.get("sources", {}))
+    seen_ids = set()
+    latest = {}
+    for release in document.get("releases", ()):
+        rel_id = release["id"]
+        if rel_id in seen_ids:
+            raise ValueError(f"Duplicate v2 version history release: {rel_id}")
+        seen_ids.add(rel_id)
+        for alias in ("windows_support", "windows_package_available", "windows_ci_verified", "lifecycle"):
+            if alias in release:
+                raise ValueError(f"Contract v2 version history forbids legacy field: {alias}")
+        if not set(release.get("source_ids", ())).issubset(source_ids):
+            raise ValueError(f"Unknown version history source: {rel_id}")
+        if release.get("documentation_status") == "available" and not release.get("documentation_url"):
+            raise ValueError(f"Available documentation has no URL: {rel_id}")
+        if release["distribution_family"] == "legacy" and release["record_kind"] != "historical":
+            raise ValueError(f"Legacy version history release must be historical: {rel_id}")
+        if release.get("availability") == "available":
+            scope = (release["distribution_family"], release["platform"], release["channel"])
+            ver = version_key(release["version"])
+            if scope not in latest or ver > latest[scope]:
+                latest[scope] = ver
+    for release in document.get("releases", ()):
+        scope = (release["distribution_family"], release["platform"], release["channel"])
+        expected_latest = (
+            release.get("availability") == "available"
+            and scope in latest
+            and version_key(release["version"]) == latest[scope]
+        )
+        if release.get("is_latest") != expected_latest:
+            raise ValueError(f"Incorrect v2 is_latest flag: {release['id']}")
+    seen_gpu = set()
+    for support in document.get("therock_gpu_support", ()):
+        key = (support["version"], support["gfx"])
+        if key in seen_gpu:
+            raise ValueError(f"Duplicate TheRock GPU history: {support['version']} {support['gfx']}")
+        seen_gpu.add(key)
+        if support.get("source_id") not in source_ids:
+            raise ValueError(f"Invalid TheRock GPU history source: {support['version']} {support['gfx']}")
+
+
 def validate_profile(document):
     from .profile import validate_profile as validate
 

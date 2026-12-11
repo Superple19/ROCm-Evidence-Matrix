@@ -2,6 +2,12 @@
 
 import unittest
 
+from rocm_evidence_matrix.validation import (
+    validate_package_observations,
+    validate_v2_compatibility_matrix,
+    validate_v2_documentation_snapshot,
+    validate_v2_version_history,
+)
 from rocm_evidence_matrix.v2 import (
     build_package_observations,
     build_v2_documentation,
@@ -208,6 +214,21 @@ class ContractV2Tests(unittest.TestCase):
         self.assertEqual(rel["record_kind"], "active")
         self.assertEqual(rel["availability"], "available")
         self.assertTrue(rel["is_latest"])
+        validate_v2_compatibility_matrix(m2)
+        validate_v2_documentation_snapshot(d2)
+        validate_v2_version_history(v2_vh)
+
+    def test_v2_validator_rejects_inconsistent_metadata_status(self):
+        obs = build_package_observations(
+            None,
+            [_snapshot("stable")],
+            {"packages-stable"},
+            "2026-12-11T00:00:00Z",
+        )
+        validate_package_observations(obs)
+        obs["packages"][0]["artifacts"][0]["metadata_status"] = "collected"
+        with self.assertRaisesRegex(ValueError, "Inconsistent artifact metadata status"):
+            validate_package_observations(obs)
 
 
 if __name__ == "__main__":
