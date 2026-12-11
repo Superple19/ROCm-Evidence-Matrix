@@ -5,40 +5,37 @@ from typing import Any
 from urllib.request import Request, urlopen
 
 from .bundle import build_bundle, verify_bundle
-from .sources.therock import collect_documentation_sources, collect_source
-from .catalog import write_catalog
 from .extension_catalog import rebuild_extension_catalog, render_extension_catalog
 from .extension_sources import collect_extension_sources, rebuild_extension_catalog_from_sources
 from .extensions import rebuild_extension_history, render_extension_history
-from .history import attach_therock_documentation_evidence, merge_history, migrate_history, write_history_document
 from .integration import build_compatibility_matrix
-from .sources.legacy_archive import build_legacy_candidates, build_legacy_linux_candidates, classify_legacy_linux_framework, collect_legacy_linux_sources, collect_legacy_version_history, collect_legacy_windows_sources, render_legacy_linux, render_legacy_windows
 from .matrix_render import write_compatibility_document
-from .paths import EXTENSION_ARTIFACT_HISTORY, EXTENSION_CATALOG, EXTENSION_SNAPSHOTS, LEGACY_LINUX, LEGACY_LINUX_DOC, LEGACY_STATUS, LEGACY_WINDOWS, LEGACY_WINDOWS_DOC, THEROCK_SNAPSHOTS, THEROCK_STATUS
-from .render import write_rendered_document
-from .source_cache import CachedSourceReader, SourceCache
-from .source_adapter import collection_status, run_source_adapter, utc_now
+from .paths import EXTENSION_ARTIFACT_HISTORY, EXTENSION_CATALOG, EXTENSION_SNAPSHOTS, THEROCK_SNAPSHOTS, THEROCK_STATUS
 from .persistence import atomic_write_json, atomic_write_text
-from .v2 import build_package_observations, build_v2_documentation, build_v2_matrix, build_v2_version_history, migrate_stable_history_observations, write_v2_catalog
+from .render import write_rendered_document
+from .source_adapter import collection_status, run_source_adapter, utc_now
+from .source_cache import CachedSourceReader, SourceCache
+from .sources.therock import collect_documentation_sources, collect_source
+from .v2 import (
+    build_package_observations,
+    build_v2_documentation,
+    build_v2_matrix,
+    build_v2_version_history,
+    write_v2_catalog,
+)
 from .validation import (
     validate_collection_status,
-    validate_compatibility_matrix,
-    validate_documentation_snapshot,
     validate_extension_catalog,
-    validate_history,
-    validate_legacy_linux,
-    validate_legacy_windows,
     validate_package_observations,
     validate_snapshot,
     validate_v2_compatibility_matrix,
     validate_v2_documentation_snapshot,
     validate_v2_version_history,
-    validate_version_history,
 )
-from .version_history import attach_therock_package_evidence, collect_therock_version_history, render_version_history
+from .version_history import collect_therock_version_history, render_version_history
 
 
-USER_AGENT = "rocm-evidence-matrix/0.1 (+https://github.com/Superple19/rocm-evidence-matrix)"
+USER_AGENT = "rocm-evidence-matrix/0.2 (+https://github.com/Superple19/rocm-evidence-matrix)"
 
 
 def fetch_text(url, timeout):
@@ -102,23 +99,13 @@ def parse_args(argv=None):
     add_auxiliary_paths(therock)
     therock.add_argument("--output-dir", default=THEROCK_SNAPSHOTS)
     therock.add_argument("--documentation-output", default="data/documentation.json")
-    therock.add_argument("--history-output", default="data/history.json")
+    therock.add_argument("--observations-output", default="data/package-observations.json")
     therock.add_argument("--version-history-output", default="data/version-history.json")
     therock.add_argument("--status-output", default=THEROCK_STATUS)
     therock.add_argument("--source", action="append", dest="sources", help="Collect only the named package source. Repeat to select multiple sources.")
     therock.add_argument("--gfx", action="append", dest="gfx_targets", default=[], help="Collect only the exact GFX target. Repeat to select multiple targets.")
     therock.add_argument("--timeout", type=int, default=20)
     therock.add_argument("--workers", type=int, default=8)
-
-    legacy = families.add_parser("legacy", help="Explicitly refresh archive-only pre-TheRock evidence.")
-    add_config_path(legacy)
-    add_cache_paths(legacy)
-    legacy.add_argument("--legacy-output", default=LEGACY_WINDOWS)
-    legacy.add_argument("--legacy-linux-output", default=LEGACY_LINUX)
-    legacy.add_argument("--documentation-output", default="data/documentation.json")
-    legacy.add_argument("--version-history-output", default="data/version-history.json")
-    legacy.add_argument("--status-output", default=LEGACY_STATUS)
-    legacy.add_argument("--timeout", type=int, default=20)
 
     extensions = families.add_parser("extensions", help="Collect external ComfyUI extension package artifacts.")
     add_config_path(extensions)
@@ -139,19 +126,11 @@ def parse_args(argv=None):
     add_auxiliary_paths(normalize_therock)
     normalize_therock.add_argument("--output-dir", default=THEROCK_SNAPSHOTS)
     normalize_therock.add_argument("--documentation-output", default="data/documentation.json")
-    normalize_therock.add_argument("--history-output", default="data/history.json")
+    normalize_therock.add_argument("--observations-output", default="data/package-observations.json")
     normalize_therock.add_argument("--version-history-output", default="data/version-history.json")
     normalize_therock.add_argument("--source", action="append", dest="sources", help="Normalize only the named package source. Repeat to select multiple sources.")
     normalize_therock.add_argument("--gfx", action="append", dest="gfx_targets", default=[], help="Normalize only the exact GFX target. Repeat to select multiple targets.")
     normalize_therock.add_argument("--workers", type=int, default=8)
-
-    normalize_legacy = normalizers.add_parser("legacy", help="Normalize cached archive-only pre-TheRock sources.")
-    add_config_path(normalize_legacy)
-    add_cache_paths(normalize_legacy)
-    normalize_legacy.add_argument("--legacy-output", default=LEGACY_WINDOWS)
-    normalize_legacy.add_argument("--legacy-linux-output", default=LEGACY_LINUX)
-    normalize_legacy.add_argument("--documentation-output", default="data/documentation.json")
-    normalize_legacy.add_argument("--version-history-output", default="data/version-history.json")
 
     normalize_extensions = normalizers.add_parser("extensions", help="Normalize cached external extension sources without network access.")
     add_config_path(normalize_extensions)
@@ -168,47 +147,40 @@ def parse_args(argv=None):
 
     render = commands.add_parser("render", help="Render documentation from normalized and integrated data without network access.")
     render.add_argument("--output-dir", default=THEROCK_SNAPSHOTS)
-    render.add_argument("--history-output", default="data/history.json")
-    render.add_argument("--legacy-output", default=LEGACY_WINDOWS)
     render.add_argument("--version-history-output", default="data/version-history.json")
     render.add_argument("--matrix-output", default="data/matrix.json")
     render.add_argument("--docs-output", default="docs/generated/package-availability.md")
     render.add_argument("--matrix-docs-output", default="docs/generated/compatibility-matrix.md")
-    render.add_argument("--history-docs-output", default="docs/generated/history.md")
-    render.add_argument("--legacy-docs-output", default=LEGACY_WINDOWS_DOC)
-    render.add_argument("--legacy-linux-output", default=LEGACY_LINUX)
-    render.add_argument("--legacy-linux-docs-output", default=LEGACY_LINUX_DOC)
     render.add_argument("--version-history-docs-output", default="docs/generated/version-history.md")
     add_auxiliary_paths(render)
 
-    build = commands.add_parser("build", help="Build integrated JSON and Markdown from collected data without network access.")
+    build = commands.add_parser("build", help="Build Contract v2 JSON and Markdown from collected data without network access.")
     build.add_argument("--output-dir", default=THEROCK_SNAPSHOTS)
     build.add_argument("--documentation-output", default="data/documentation.json")
-    build.add_argument("--history-output", default="data/history.json")
-    build.add_argument("--legacy-output", default=LEGACY_WINDOWS)
+    build.add_argument("--observations-output", default="data/package-observations.json")
     build.add_argument("--version-history-output", default="data/version-history.json")
     build.add_argument("--docs-output", default="docs/generated/package-availability.md")
     build.add_argument("--matrix-output", default="data/matrix.json")
     build.add_argument("--matrix-docs-output", default="docs/generated/compatibility-matrix.md")
-    build.add_argument("--history-docs-output", default="docs/generated/history.md")
-    build.add_argument("--legacy-docs-output", default=LEGACY_WINDOWS_DOC)
-    build.add_argument("--legacy-linux-output", default=LEGACY_LINUX)
-    build.add_argument("--legacy-linux-docs-output", default=LEGACY_LINUX_DOC)
     build.add_argument("--version-history-docs-output", default="docs/generated/version-history.md")
     add_auxiliary_paths(build)
-    catalog = commands.add_parser("catalog", help="Write the machine-readable artifact catalog without network access.")
+
+    catalog = commands.add_parser("catalog", help="Write the machine-readable Contract v2 artifact catalog without network access.")
     catalog.add_argument("--root", default=".")
     catalog.add_argument("--output", default="data/catalog.json")
-    bundle = commands.add_parser("bundle", help="Build a deterministic immutable catalog bundle without network access.")
+
+    bundle = commands.add_parser("bundle", help="Build a deterministic immutable Contract v2 catalog bundle without network access.")
     bundle.add_argument("--root", default=".")
     bundle.add_argument("--output", required=True)
     bundle.add_argument("--bundle-version")
     bundle.add_argument("--matrix-commit")
     bundle.add_argument("--generated-at")
-    bundle.add_argument("--manager-min", default="0.1.0")
-    bundle.add_argument("--contract-version", type=int, choices=(1, 2), default=1)
+    bundle.add_argument("--manager-min", default="0.2.0")
+    bundle.add_argument("--contract-version", type=int, choices=(2,), default=2)
+
     verify = commands.add_parser("verify-bundle", help="Verify a catalog bundle manifest, paths, and artifact digests.")
     verify.add_argument("bundle_path")
+
     check = commands.add_parser("check", help="Validate committed evidence and generated documentation without network access.")
     check.add_argument("--root", default=".")
     return parser.parse_args(argv)
@@ -253,33 +225,14 @@ def normalize_therock_sources(args, config, source_reader, observed_at, status_o
         existing=existing_documentation,
         observed_at=observed_at,
     )
+    documentation_v2 = build_v2_documentation(documentation)
     if any(result["status"] == "passed" for result in results):
-        validate_documentation_snapshot(documentation)
-        write_json(documentation, args.documentation_output)
+        validate_v2_documentation_snapshot(documentation_v2)
+        write_json(documentation_v2, args.documentation_output)
         print(f"Wrote {args.documentation_output}")
     for result in results:
         if result["status"] == "failed":
             print(f"Failed {result['source_id']}: {result['error']}")
-
-    version_config = config.get("version_history_sources", {}).get("therock")
-    if version_config:
-        version_history_path = getattr(args, "version_history_output", "data/version-history.json")
-        current_status = {
-            "windows": documentation.get("platforms", {}).get("windows", {}).get("therock_status", documentation["therock_windows_status"]),
-            "linux": documentation.get("platforms", {}).get("linux", {}).get("therock_status", []),
-        }
-        version_history, version_results = collect_therock_version_history(
-            version_config,
-            source_reader,
-            current_status,
-            existing=read_json(version_history_path),
-            observed_at=observed_at,
-        )
-        results.extend(version_results)
-        if any(result["status"] == "passed" for result in version_results):
-            validate_version_history(version_history)
-            write_json(version_history, version_history_path)
-            print(f"Wrote {version_history_path}")
 
     selected = set(args.sources or [])
     sources = [
@@ -292,7 +245,6 @@ def normalize_therock_sources(args, config, source_reader, observed_at, status_o
         raise SystemExit(f"Unknown sources: {', '.join(sorted(missing))}")
 
     output_dir = Path(args.output_dir)
-    history_observations = []
     successful_sources = []
     for source in sources:
         print(f"Processing {source['id']} from {source['url']}")
@@ -303,7 +255,7 @@ def normalize_therock_sources(args, config, source_reader, observed_at, status_o
                 timeout=getattr(args, "timeout", 20),
                 workers=args.workers,
                 requested_gfx=args.gfx_targets,
-                framework_compatibility=documentation["framework_compatibility"],
+                framework_compatibility=documentation_v2["framework_compatibility"],
                 fetch=source_reader,
                 observed_at=observed_at,
             ),
@@ -312,48 +264,55 @@ def normalize_therock_sources(args, config, source_reader, observed_at, status_o
         if collected is None:
             print(f"Failed {source['id']}: {result['error']}")
             continue
-        snapshot, observations = collected
+        snapshot, _observations = collected
         snapshot_path = output_dir / f"{source['id']}.json"
         write_snapshot(snapshot, snapshot_path)
-        history_observations.extend(observations)
         successful_sources.append(source)
         print(f"Wrote {snapshot_path}")
 
+    observations = None
+    observations_path = Path(getattr(args, "observations_output", "data/package-observations.json"))
     if successful_sources:
-        package_snapshots = [read_required_json(path) for path in sorted(output_dir.glob("*.json"))]
-        existing_history = read_json(args.history_output)
-        package_sources = {
-            f"packages-{snapshot['source']['id']}": {**snapshot["source"], "distribution_family": "therock", "observed_at": snapshot["last_observed_at"]}
-            for snapshot in package_snapshots
-        }
-        history = merge_history(
-            existing_history,
-            history_observations,
-            package_sources,
+        _, raw_snapshots = load_package_snapshots(output_dir)
+        package_snapshots = [snap for snap in raw_snapshots if snap is not None]
+        passed_source_ids = {f"packages-{source['id']}" for source in successful_sources}
+        observations = build_package_observations(
+            read_json(observations_path),
+            package_snapshots,
+            passed_source_ids,
             max(snapshot["last_observed_at"] for snapshot in package_snapshots),
-            {f"packages-{source['id']}" for source in successful_sources},
-            args.gfx_targets,
-            {
-                f"packages-{source['id']}"
-                for source in successful_sources
-                if source.get("retention") == "rolling"
-            },
         )
-        validate_history(history)
-        write_json(history, args.history_output)
-        print(f"Wrote {args.history_output}")
-        if version_config:
-            version_history_path = getattr(args, "version_history_output", "data/version-history.json")
-            existing_version_history = read_json(version_history_path)
-            if existing_version_history is not None:
-                attach_therock_package_evidence(existing_version_history, package_snapshots, history)
-                validate_version_history(existing_version_history)
-                write_json(existing_version_history, version_history_path)
-                print(f"Updated {version_history_path} with package evidence")
+        validate_package_observations(observations)
+        write_json(observations, observations_path)
+        print(f"Wrote {observations_path}")
+
+    version_config = config.get("version_history_sources", {}).get("therock")
+    if version_config:
+        version_history_path = getattr(args, "version_history_output", "data/version-history.json")
+        current_status = {
+            "windows": documentation_v2.get("platforms", {}).get("windows", {}).get("therock_status", []),
+            "linux": documentation_v2.get("platforms", {}).get("linux", {}).get("therock_status", []),
+        }
+        version_history, version_results = collect_therock_version_history(
+            version_config,
+            source_reader,
+            current_status,
+            existing=read_json(version_history_path),
+            observed_at=observed_at,
+        )
+        results.extend(version_results)
+        if any(result["status"] == "passed" for result in version_results):
+            vh_v2 = build_v2_version_history(
+                version_history,
+                package_observations=observations or read_json(observations_path),
+            )
+            validate_v2_version_history(vh_v2)
+            write_json(vh_v2, version_history_path)
+            print(f"Wrote {version_history_path}")
 
     if successful_sources:
         extension_path = auxiliary_paths(args)
-        rebuild_extension_history(args.output_dir, extension_path, observed_at, read_json, write_json, read_json(args.history_output))
+        rebuild_extension_history(args.output_dir, extension_path, observed_at, read_json, write_json)
         extension_catalog_output = getattr(args, "extension_catalog_output", None)
         if extension_catalog_output is None:
             extension_catalog_output = str(Path(args.output_dir).parent / "extensions" / "catalog.json")
@@ -425,10 +384,16 @@ def collect_extensions(args, config):
 
 
 def normalize_extensions(args, config):
-    source_reader = CachedSourceReader(args.cache_dir, args.source_manifest)
     sources = config.get("extension_sources", [])
+    source_reader = CachedSourceReader(args.cache_dir, args.source_manifest)
     urls = [source["url"] for source in sources if source.get("enabled", True)]
     observed_at = source_reader.latest_observed_at(urls)
+    results = collect_extension_sources(
+        [source for source in sources if source.get("enabled", True)],
+        source_reader,
+        args.output_dir,
+        observed_at,
+    )
     document = rebuild_extension_catalog_from_sources(
         args.output_dir,
         args.catalog_output,
@@ -438,144 +403,29 @@ def normalize_extensions(args, config):
     )
     validate_extension_catalog(document)
     print(f"Wrote {args.catalog_output}")
-    return True
+    return all(result["status"] == "passed" for result in results)
 
 
 def normalize_therock(args, config):
     source_reader = CachedSourceReader(args.cache_dir, args.source_manifest)
-    documentation_urls = [source["url"] for source in config["documentation_sources"]]
     selected = set(args.sources or [])
-    artifact_prefixes = [
-        source["url"]
+    artifact_sources = [
+        source
         for source in config["artifact_sources"]
         if (not selected or source["id"] in selected) and (source.get("enabled", True) or source["id"] in selected)
     ]
+    doc_urls = [source["url"] for source in config["documentation_sources"]]
     version_sources = config.get("version_history_sources", {}).get("therock")
     if version_sources:
-        documentation_urls.extend((version_sources["releases"]["url"], version_sources["version"]["url"]))
-    observed_at = source_reader.latest_observed_at(documentation_urls, artifact_prefixes)
-    return normalize_therock_sources(args, config, source_reader, observed_at)
-
-
-def normalize_legacy_sources(args, config, source_reader, observed_at, status_output=None):
-    source_reader = memoized_reader(source_reader)
-    started_at = utc_now()
-    existing = read_json(args.legacy_output)
-    legacy, results = collect_legacy_windows_sources(
-        config["legacy_windows_sources"],
-        source_reader,
-        existing=existing,
-        observed_at=observed_at,
-    )
-    if any(result["status"] == "passed" for result in results):
-        validate_legacy_windows(legacy)
-        write_json(legacy, args.legacy_output)
-        print(f"Wrote {args.legacy_output}")
-        history_path = getattr(args, "history_output", "data/history.json")
-        legacy_candidates = build_legacy_candidates(legacy)
-        legacy_source = {
-            "id": "legacy-artifacts",
-            "distribution_family": "legacy",
-            "platform": "windows",
-            "channel": "stable",
-            "url": config["legacy_windows_sources"]["artifact_index"]["url"],
-            "observed_at": observed_at,
-        }
-        legacy_sources = dict(legacy.get("sources", {}))
-        legacy_sources[legacy_source["id"]] = legacy_source
-        history = merge_history(
-            read_json(history_path),
-            legacy_candidates,
-            legacy_sources,
-            observed_at,
-            {"legacy-artifacts"},
-        )
-        validate_history(history)
-        write_json(history, history_path)
-        print(f"Wrote {history_path}")
-    for result in results:
-        if result["status"] == "failed":
-            print(f"Failed {result['source_id']}: {result['error']}")
-    legacy_linux = None
-    linux_sources = config.get("legacy_linux_sources", [])
-    if linux_sources:
-        documentation = read_json(getattr(args, "documentation_output", "data/documentation.json")) or {}
-        legacy_linux, linux_results = collect_legacy_linux_sources(
-            linux_sources,
-            source_reader,
-            existing=read_json(args.legacy_linux_output),
-            observed_at=observed_at,
-        )
-        results.extend(linux_results)
-        if any(result["status"] == "passed" for result in linux_results):
-            validate_legacy_linux(legacy_linux)
-            write_json(legacy_linux, args.legacy_linux_output)
-            print(f"Wrote {args.legacy_linux_output}")
-            history_path = getattr(args, "history_output", "data/history.json")
-            legacy_linux_source = {
-                "id": "legacy-linux-artifacts",
-                "distribution_family": "legacy",
-                "platform": "linux",
-                "channel": "stable",
-                "url": linux_sources[0]["url"],
-                "observed_at": observed_at,
-            }
-            history = merge_history(
-                read_json(history_path),
-                build_legacy_linux_candidates(legacy_linux, documentation.get("framework_compatibility", [])),
-                {"legacy-linux-artifacts": legacy_linux_source},
-                observed_at,
-                {"legacy-linux-artifacts"},
+        doc_urls.extend(
+            (
+                version_sources["releases"]["url"],
+                version_sources["version"]["url"],
+                version_sources["current_support"]["url"],
             )
-            classify_legacy_linux_framework(history, documentation.get("framework_compatibility", []))
-            validate_history(history)
-            write_json(history, history_path)
-            print(f"Wrote {history_path}")
-        for result in linux_results:
-            if result["status"] == "failed":
-                print(f"Failed {result['source_id']}: {result['error']}")
-    version_config = config.get("version_history_sources", {}).get("legacy")
-    if version_config:
-        version_history_path = getattr(args, "version_history_output", "data/version-history.json")
-        version_history, version_results = collect_legacy_version_history(
-            version_config,
-            source_reader,
-            legacy,
-            existing=read_json(version_history_path),
-            observed_at=observed_at,
-            legacy_linux=legacy_linux,
         )
-        results.extend(version_results)
-        if any(result["status"] == "passed" for result in version_results):
-            validate_version_history(version_history)
-            write_json(version_history, version_history_path)
-            print(f"Wrote {version_history_path}")
-    if status_output:
-        status = write_status("legacy", started_at, results, status_output)
-        print(f"Wrote {status_output}")
-        results = status["results"]
-    return all(result["status"] == "passed" for result in results)
-
-
-def collect_legacy(args, config):
-    source_cache = SourceCache(args.cache_dir, args.source_manifest, args.timeout)
-    success = normalize_legacy_sources(args, config, source_cache, source_cache.generated_at, args.status_output)
-    source_cache.write_manifest()
-    print(f"Wrote {args.source_manifest}")
-    return success
-
-
-def normalize_legacy(args, config):
-    source_reader = CachedSourceReader(args.cache_dir, args.source_manifest)
-    sources = config["legacy_windows_sources"]
-    source_urls = [sources["hip_sdk_release_versions"]["url"]]
-    source_urls.extend(source["url"] for source in sources["hip_sdk_gpu_support"])
-    source_urls.extend(source["url"] for source in sources["pytorch_windows_support"])
-    version_sources = config.get("version_history_sources", {}).get("legacy")
-    if version_sources:
-        source_urls.extend((version_sources["rocm_releases"]["url"], version_sources["documentation_branches"]["url"]))
-    observed_at = source_reader.latest_observed_at(source_urls, [sources["artifact_index"]["url"]])
-    return normalize_legacy_sources(args, config, source_reader, observed_at)
+    observed_at = source_reader.latest_observed_at(doc_urls, [source["url"] for source in artifact_sources])
+    return normalize_therock_sources(args, config, source_reader, observed_at)
 
 
 def load_package_snapshots(output_dir):
@@ -597,66 +447,69 @@ def integrate_outputs(args):
     documentation = read_json(args.documentation_output)
     if documentation is None:
         raise SystemExit("Normalized documentation evidence is required before integration")
-    validate_documentation_snapshot(documentation)
+    documentation_v2 = build_v2_documentation(documentation)
+    validate_v2_documentation_snapshot(documentation_v2)
     _, package_snapshots = load_package_snapshots(args.output_dir)
-    matrix = build_compatibility_matrix(documentation, package_snapshots)
-    validate_compatibility_matrix(matrix)
+    matrix = build_v2_matrix(build_compatibility_matrix(documentation_v2, package_snapshots))
+    validate_v2_compatibility_matrix(matrix)
     write_json(matrix, args.matrix_output)
     print(f"Wrote {args.matrix_output}")
 
 
 def render_outputs(args):
-    history = read_json(args.history_output)
-    legacy = read_json(args.legacy_output)
     matrix = read_json(args.matrix_output)
     version_history = read_json(args.version_history_output)
-    if history is None or legacy is None or matrix is None or version_history is None:
-        raise SystemExit("Integrated matrix, history, legacy evidence, and version history are required before rendering")
-    history = migrate_history(history)
-    validate_history(history)
-    write_json(history, args.history_output)
-    validate_legacy_windows(legacy)
-    validate_compatibility_matrix(matrix)
-    validate_version_history(version_history)
+    if matrix is None or version_history is None:
+        raise SystemExit("Integrated matrix and version history are required before rendering")
+    validate_v2_compatibility_matrix(matrix)
+    validate_v2_version_history(version_history)
     snapshot_paths, _ = load_package_snapshots(args.output_dir)
     extension_path = auxiliary_paths(args)
-    extension_history = read_json(extension_path) or {"schema_version": 1, "generated_at": history["generated_at"], "sources": {}, "extensions": []}
+    extension_history = read_json(extension_path) or {"schema_version": 1, "generated_at": matrix["generated_at"], "sources": {}, "extensions": []}
     extension_catalog_output = getattr(args, "extension_catalog_output", None)
     if extension_catalog_output is None:
         extension_catalog_output = str(Path(args.output_dir).parent / "extensions" / "catalog.json")
-    extension_catalog = read_json(extension_catalog_output) or {"schema_version": 1, "generated_at": history["generated_at"], "sources": {}, "extensions": []}
+    extension_catalog = read_json(extension_catalog_output) or {"schema_version": 1, "generated_at": matrix["generated_at"], "sources": {}, "extensions": []}
 
     write_rendered_document(snapshot_paths, args.docs_output)
-    write_history_document(history, args.history_docs_output)
     write_compatibility_document(matrix, args.matrix_docs_output)
-    legacy_path = Path(args.legacy_docs_output)
-    legacy_path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_text(legacy_path, render_legacy_windows(legacy))
-    legacy_linux = read_json(args.legacy_linux_output)
-    if legacy_linux is not None:
-        legacy_linux_path = Path(args.legacy_linux_docs_output)
-        legacy_linux_path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_text(legacy_linux_path, render_legacy_linux(legacy_linux))
     version_history_path = Path(args.version_history_docs_output)
     version_history_path.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_text(version_history_path, render_version_history(version_history))
     atomic_write_text("docs/generated/extension-history.md", render_extension_history(extension_history))
     atomic_write_text("docs/generated/extension-catalog.md", render_extension_catalog(extension_catalog))
     validate_extension_catalog(extension_catalog)
-    paths = (args.docs_output, args.history_docs_output, args.matrix_docs_output, args.legacy_docs_output, args.version_history_docs_output, "docs/generated/extension-history.md", "docs/generated/extension-catalog.md")
-    if legacy_linux is not None:
-        paths += (args.legacy_linux_docs_output,)
-    for path in paths:
+    for path in (
+        args.docs_output,
+        args.matrix_docs_output,
+        args.version_history_docs_output,
+        "docs/generated/extension-history.md",
+        "docs/generated/extension-catalog.md",
+    ):
         print(f"Wrote {path}")
 
 
 def build_outputs(args):
     integrate_outputs(args)
-    snapshot_paths, _ = load_package_snapshots(args.output_dir)
-    snapshot_times = [read_required_json(path)["last_observed_at"] for path in snapshot_paths]
+    snapshot_paths, raw_snapshots = load_package_snapshots(args.output_dir)
+    package_snapshots = [snap for snap in raw_snapshots if snap is not None]
+    snapshot_times = [snap["last_observed_at"] for snap in package_snapshots]
     observed_at = max(snapshot_times) if snapshot_times else utc_now()
+
+    passed_source_ids = {f"packages-{snap['source']['id']}" for snap in package_snapshots}
+    obs_path = Path(getattr(args, "observations_output", Path(args.matrix_output).parent / "package-observations.json"))
+    observations = build_package_observations(
+        read_json(obs_path),
+        package_snapshots,
+        passed_source_ids,
+        observed_at,
+    )
+    validate_package_observations(observations)
+    write_json(observations, obs_path)
+    print(f"Wrote {obs_path}")
+
     extension_path = auxiliary_paths(args)
-    rebuild_extension_history(args.output_dir, extension_path, observed_at, read_json, write_json, read_json(args.history_output))
+    rebuild_extension_history(args.output_dir, extension_path, observed_at, read_json, write_json)
     extension_catalog_output = getattr(args, "extension_catalog_output", None)
     if extension_catalog_output is None:
         extension_catalog_output = str(Path(args.output_dir).parent / "extensions" / "catalog.json")
@@ -669,64 +522,15 @@ def build_outputs(args):
         history_path=Path(extension_catalog_output).parent / "history.json",
     )
     validate_extension_catalog(extension_catalog)
-    history = read_json(args.history_output)
-    documentation = read_json(args.documentation_output)
-    if history is not None:
-        history = migrate_history(history)
-    if history is not None and documentation is not None:
-        attach_therock_documentation_evidence(history, documentation)
-    if history is not None:
-        validate_history(history)
-        write_json(history, args.history_output)
-        print(f"Updated {args.history_output} with normalized evidence")
+
     version_history = read_json(args.version_history_output)
     if version_history is not None:
-        _, package_snapshots = load_package_snapshots(args.output_dir)
-        attach_therock_package_evidence(version_history, package_snapshots, history)
-        validate_version_history(version_history)
-        write_json(version_history, args.version_history_output)
-        print(f"Updated {args.version_history_output} with package evidence")
-    _write_v2_outputs(args, observed_at)
-    render_outputs(args)
-
-
-def _write_v2_outputs(args, observed_at):
-    v2_dir = Path(args.matrix_output).parent / "v2"
-    _, raw_snapshots = load_package_snapshots(args.output_dir)
-    package_snapshots = [snap for snap in raw_snapshots if snap is not None]
-    passed_source_ids = {f"packages-{snap['source']['id']}" for snap in package_snapshots}
-    obs_path = v2_dir / "package-observations.json"
-    observations = build_package_observations(
-        read_json(obs_path),
-        package_snapshots,
-        passed_source_ids,
-        observed_at,
-    )
-    observations = migrate_stable_history_observations(observations, read_json(args.history_output))
-    validate_package_observations(observations)
-    write_json(observations, obs_path)
-    print(f"Wrote {obs_path}")
-
-    matrix_v1 = read_json(args.matrix_output)
-    if matrix_v1 is not None:
-        matrix_v2 = build_v2_matrix(matrix_v1)
-        validate_v2_compatibility_matrix(matrix_v2)
-        write_json(matrix_v2, v2_dir / "matrix.json")
-        print(f"Wrote {v2_dir / 'matrix.json'}")
-
-    doc_v1 = read_json(args.documentation_output)
-    if doc_v1 is not None:
-        doc_v2 = build_v2_documentation(doc_v1)
-        validate_v2_documentation_snapshot(doc_v2)
-        write_json(doc_v2, v2_dir / "documentation.json")
-        print(f"Wrote {v2_dir / 'documentation.json'}")
-
-    vh_v1 = read_json(args.version_history_output)
-    if vh_v1 is not None:
-        vh_v2 = build_v2_version_history(vh_v1, package_observations=observations)
+        vh_v2 = build_v2_version_history(version_history, package_observations=observations)
         validate_v2_version_history(vh_v2)
-        write_json(vh_v2, v2_dir / "version-history.json")
-        print(f"Wrote {v2_dir / 'version-history.json'}")
+        write_json(vh_v2, args.version_history_output)
+        print(f"Updated {args.version_history_output} with package observations")
+
+    render_outputs(args)
 
 
 def main(argv=None):
@@ -735,9 +539,7 @@ def main(argv=None):
         build_outputs(args)
         return
     if args.command == "catalog":
-        print(f"Wrote {write_catalog(args.root, args.output)}")
-        if (Path(args.root) / "data" / "v2").is_dir():
-            print(f"Wrote {write_v2_catalog(args.root)}")
+        print(f"Wrote {write_v2_catalog(args.root, args.output)}")
         return
     if args.command == "bundle":
         print(
@@ -750,6 +552,7 @@ def main(argv=None):
         return
     if args.command == "check":
         from .check import run_check
+
         run_check(args.root)
         return
     if args.command == "integrate":
@@ -762,17 +565,13 @@ def main(argv=None):
     if args.command == "collect":
         if args.family == "therock":
             success = collect_therock(args, config)
-        elif args.family == "extensions":
-            success = collect_extensions(args, config)
         else:
-            success = collect_legacy(args, config)
+            success = collect_extensions(args, config)
     else:
         if args.family == "therock":
             success = normalize_therock(args, config)
-        elif args.family == "extensions":
-            success = normalize_extensions(args, config)
         else:
-            success = normalize_legacy(args, config)
+            success = normalize_extensions(args, config)
     if not success:
         raise SystemExit(1)
 

@@ -79,7 +79,6 @@ def build_compatibility_matrix(documentation, package_snapshots):
                     "source_id": f"packages-{snapshot['source']['id']}",
                 }
             platform_channels[platform] = channels
-        windows_channels = platform_channels.get("windows", {})
         platform_evidence = {}
         for platform in sorted(
             set(platform_channels)
@@ -95,14 +94,6 @@ def build_compatibility_matrix(documentation, package_snapshots):
             "products": sorted(products_by_gfx.get(gfx, [])),
             "platforms": platform_evidence,
         }
-        if "windows" in platform_evidence:
-            row.update(
-                {
-                    "windows_release_support": release_by_platform["windows"].get(gfx),
-                    "therock_windows_status": therock_by_platform["windows"].get(gfx),
-                    "package_channels": windows_channels,
-                }
-            )
         rows.append(row)
 
     sources = dict(documentation["sources"])
@@ -114,4 +105,4 @@ def build_compatibility_matrix(documentation, package_snapshots):
     observed_at = [snapshot["last_observed_at"] for snapshot in package_snapshots]
     observed_at.extend(source["observed_at"] for source in documentation["sources"].values())
     generated_at = max(observed_at)
-    return {"schema_version": 1, "generated_at": generated_at, "sources": sources, "targets": rows}
+    return {"schema_version": 2, "generated_at": generated_at, "sources": sources, "targets": rows}

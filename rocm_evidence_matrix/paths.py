@@ -8,21 +8,11 @@ THEROCK_STATUS = "data/therock/status.json"
 EXTENSION_CATALOG = "data/extensions/catalog.json"
 EXTENSION_ARTIFACT_HISTORY = "data/extensions/history.json"
 EXTENSION_SNAPSHOTS = "data/extensions/snapshots"
-LEGACY_ARCHIVE = "data/legacy/archive"
-LEGACY_WINDOWS = f"{LEGACY_ARCHIVE}/windows.json"
-LEGACY_LINUX = f"{LEGACY_ARCHIVE}/linux.json"
-LEGACY_STATUS = f"{LEGACY_ARCHIVE}/status.json"
-LEGACY_DOCS_DIR = "docs/generated/legacy"
-LEGACY_WINDOWS_DOC = f"{LEGACY_DOCS_DIR}/legacy-windows.md"
-LEGACY_LINUX_DOC = f"{LEGACY_DOCS_DIR}/legacy-linux.md"
 
 
 FALLBACK_PATHS = {
     THEROCK_SNAPSHOTS: ("data/snapshots",),
     THEROCK_STATUS: ("data/status/therock.json",),
-    LEGACY_WINDOWS: ("data/legacy-windows.json",),
-    LEGACY_LINUX: ("data/legacy-linux.json",),
-    LEGACY_STATUS: ("data/status/legacy.json",),
 }
 
 

@@ -11,31 +11,35 @@ class BundleTests(unittest.TestCase):
     def _root(self, directory):
         root = Path(directory)
         artifacts = [
-            ("compatibility_matrix", "data/matrix.json"),
-            ("package_history", "data/history.json"),
-            ("extension_catalog", "data/extensions/catalog.json"),
-            ("comfyui_profile", "profiles/comfyui/profile.json"),
+            ("package_observations", "data/package-observations.json", 1),
+            ("compatibility_matrix", "data/matrix.json", 2),
+            ("documentation", "data/documentation.json", 2),
+            ("version_history", "data/version-history.json", 2),
+            ("extension_catalog", "data/extensions/catalog.json", 1),
         ]
         catalog = {
-            "schema_version": 1,
-            "artifacts": [{"id": artifact_id, "path": path, "schema_version": 1} for artifact_id, path in artifacts],
+            "schema_version": 2,
+            "artifacts": [
+                {"id": artifact_id, "path": path, "schema_version": schema_version}
+                for artifact_id, path, schema_version in artifacts
+            ],
         }
         (root / "data" / "extensions").mkdir(parents=True)
-        (root / "profiles" / "comfyui").mkdir(parents=True)
         (root / "schemas").mkdir()
         (root / "data" / "catalog.json").write_text(json.dumps(catalog), encoding="utf-8")
-        for _, path in artifacts:
+        for _, path, schema_version in artifacts:
             target = root / path
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(json.dumps({"schema_version": 1, "path": path}), encoding="utf-8")
+            target.write_text(json.dumps({"schema_version": schema_version, "path": path}), encoding="utf-8")
         for name in (
-            "compatibility-matrix.schema.json",
-            "history.schema.json",
+            "package-observations.schema.json",
+            "compatibility-matrix-v2.schema.json",
+            "documentation-snapshot-v2.schema.json",
+            "version-history-v2.schema.json",
             "extension-catalog.schema.json",
-            "profile.schema.json",
         ):
             (root / "schemas" / name).write_text('{"type": "object"}', encoding="utf-8")
-        schema = Path(__file__).resolve().parents[1] / "schemas" / "catalog-bundle.schema.json"
+        schema = Path(__file__).resolve().parents[1] / "schemas" / "catalog-bundle-v2.schema.json"
         (root / "schemas" / schema.name).write_bytes(schema.read_bytes())
         return root
 
@@ -67,7 +71,7 @@ class BundleTests(unittest.TestCase):
             second = self._bundle(root, root / "second.zip")
 
             self.assertEqual(first.read_bytes(), second.read_bytes())
-            self.assertEqual(verify_bundle(first)["contract_version"], 1)
+            self.assertEqual(verify_bundle(first)["contract_version"], 2)
 
     def test_bundle_rejects_digest_mismatch(self):
         with TemporaryDirectory() as directory:
@@ -102,7 +106,7 @@ class BundleTests(unittest.TestCase):
             broken = root / "broken.zip"
 
             def use_unknown_contract(manifest):
-                manifest["contract_version"] = 2
+                manifest["contract_version"] = 99
                 return manifest
 
             self._rewrite(bundle, broken, use_unknown_contract)

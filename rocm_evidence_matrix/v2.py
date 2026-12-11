@@ -466,16 +466,16 @@ def build_v2_version_history(version_history_v1: dict, package_observations: dic
     releases = []
     for item in version_history_v1.get("releases", ()):
         family = item["distribution_family"]
+        if family == "legacy":
+            continue
         platform = item["platform"]
         channel = item["channel"]
         version = item["version"]
         raw_platform_evidence = item.get("platform_evidence") or {}
-        historical_count = int(item.get("package_artifacts", 0))
-        if family == "legacy":
-            current_count = 0
-            availability = "unknown"
-            record_kind = "historical"
-        elif package_observations is not None:
+        historical_count = int(
+            item.get("historical_package_artifacts", item.get("package_artifacts", 0))
+        )
+        if package_observations is not None:
             current_count = sum(
                 count
                 for obs_rocm, count in active_artifacts_by_scope.get((platform, channel), ())
@@ -486,13 +486,16 @@ def build_v2_version_history(version_history_v1: dict, package_observations: dic
             record_kind = "active"
         else:
             plat_ev = raw_platform_evidence.get(platform) or {}
-            current_count = historical_count if plat_ev.get("package_available") else 0
+            if "current_package_artifacts" in item:
+                current_count = int(item.get("current_package_artifacts", 0))
+            else:
+                current_count = historical_count if plat_ev.get("package_available") else 0
             availability = "available" if current_count > 0 else "unknown"
             record_kind = "active"
 
         v2_platform_evidence = {}
         for ev_platform, ev_data in raw_platform_evidence.items():
-            observed = bool(ev_data.get("package_available"))
+            observed = bool(ev_data.get("package_observed", ev_data.get("package_available")))
             if ev_platform == platform and (current_count > 0 or historical_count > 0):
                 observed = True
             v2_platform_evidence[ev_platform] = {
@@ -553,19 +556,17 @@ def build_v2_version_history(version_history_v1: dict, package_observations: dic
 
 
 V2_ARTIFACTS = (
-    ("package_observations", "data/v2/package-observations.json", "schemas/package-observations.schema.json"),
-    ("compatibility_matrix", "data/v2/matrix.json", "schemas/compatibility-matrix-v2.schema.json"),
-    ("documentation", "data/v2/documentation.json", "schemas/documentation-snapshot-v2.schema.json"),
-    ("version_history", "data/v2/version-history.json", "schemas/version-history-v2.schema.json"),
+    ("package_observations", "data/package-observations.json", "schemas/package-observations.schema.json"),
+    ("compatibility_matrix", "data/matrix.json", "schemas/compatibility-matrix-v2.schema.json"),
+    ("documentation", "data/documentation.json", "schemas/documentation-snapshot-v2.schema.json"),
+    ("version_history", "data/version-history.json", "schemas/version-history-v2.schema.json"),
     ("package_snapshots", "data/therock/snapshots", "schemas/package-snapshot.schema.json"),
+    ("extension_history", "data/extension-history.json", "schemas/extension-history.schema.json"),
     ("extension_catalog", "data/extensions/catalog.json", "schemas/extension-catalog.schema.json"),
     ("extension_artifact_history", "data/extensions/history.json", "schemas/extension-catalog.schema.json"),
     ("extension_snapshots", "data/extensions/snapshots", "schemas/extension-snapshot.schema.json"),
     ("extension_status", "data/extensions/status.json", "schemas/collection-status.schema.json"),
-    ("legacy_windows", "data/legacy/archive/windows.json", "schemas/legacy-windows.schema.json"),
-    ("legacy_linux", "data/legacy/archive/linux.json", "schemas/legacy-linux.schema.json"),
     ("source_manifest", "data/observations/source-manifest.json", "schemas/source-manifest.schema.json"),
-    ("collection_status:legacy", "data/legacy/archive/status.json", "schemas/collection-status.schema.json"),
     ("collection_status:therock", "data/therock/status.json", "schemas/collection-status.schema.json"),
 )
 
@@ -635,7 +636,7 @@ def build_v2_catalog(root: str | Path = ".") -> dict:
     }
 
 
-def write_v2_catalog(root: str | Path = ".", output: str | Path = "data/v2/catalog.json") -> Path:
+def write_v2_catalog(root: str | Path = ".", output: str | Path = "data/catalog.json") -> Path:
     path = Path(root) / output
     atomic_write_json(build_v2_catalog(root), path)
     return path

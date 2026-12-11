@@ -14,24 +14,20 @@ from pathlib import Path, PurePosixPath
 from jsonschema import FormatChecker
 from jsonschema.validators import validator_for
 
-from .catalog import REQUIRED_ARTIFACT_IDS as REQUIRED_CATALOG_ARTIFACT_IDS
 from .v2 import V2_REQUIRED_ARTIFACT_IDS
 
 
-BUNDLE_MANIFEST_SCHEMA = "schemas/catalog-bundle.schema.json"
+BUNDLE_MANIFEST_SCHEMA = "schemas/catalog-bundle-v2.schema.json"
 BUNDLE_MANIFEST_SCHEMAS = {
-    1: "schemas/catalog-bundle.schema.json",
     2: "schemas/catalog-bundle-v2.schema.json",
 }
 CATALOG_PATHS = {
-    1: "data/catalog.json",
-    2: "data/v2/catalog.json",
+    2: "data/catalog.json",
 }
-CONTRACT_VERSION = 1
-REQUIRED_ARTIFACT_IDS = {"catalog", *REQUIRED_CATALOG_ARTIFACT_IDS}
+CONTRACT_VERSION = 2
+REQUIRED_ARTIFACT_IDS = {"catalog", *V2_REQUIRED_ARTIFACT_IDS}
 REQUIRED_ARTIFACT_IDS_BY_CONTRACT = {
-    1: {"catalog", *REQUIRED_CATALOG_ARTIFACT_IDS},
-    2: {"catalog", *V2_REQUIRED_ARTIFACT_IDS},
+    2: REQUIRED_ARTIFACT_IDS,
 }
 _COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 _BUNDLE_VERSION_RE = re.compile(r"^\d{4}\.\d{2}\.\d{2}$")
@@ -262,7 +258,7 @@ def build_bundle(
     bundle_version=None,
     matrix_commit=None,
     generated_at=None,
-    manager_min="0.1.0",
+    manager_min="0.2.0",
     contract_version=CONTRACT_VERSION,
 ):
     root, artifacts = _source_artifacts(root, contract_version=contract_version)

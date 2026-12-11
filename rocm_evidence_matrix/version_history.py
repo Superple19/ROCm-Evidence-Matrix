@@ -613,16 +613,21 @@ def render_version_history(document):
         "",
         "# ROCm version history",
         "",
-        "Platform support, documentation availability, and observed package or test evidence are independent fields. Platform evidence is shown for the platform in each row; legacy Windows fields remain compatibility aliases in the machine-readable record. A missing archive is not an unsupported release.",
+        "Platform support, documentation availability, and observed package or test evidence are independent fields. Availability reflects only the currently observed index scope; a missing archive is not an unsupported release.",
         "",
-        "| Distribution | Platform | Version | Channel | Lifecycle | Platform support | Package available | CI verified | Documentation | GPU observations | Framework observations | Package artifacts |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: |",
+        "| Distribution | Platform | Version | Channel | Availability | Latest | Platform support | Package observed | CI verified | Documentation | GPU observations | Framework observations | Current artifacts | Historical artifacts |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: |",
     ]
     for item in sorted(document["releases"], key=lambda item: version_key(item["version"]), reverse=True):
         platform = item.get("platform", "unknown")
         evidence = item.get("platform_evidence", {}).get(platform, {})
+        availability = item.get("availability", item.get("lifecycle", "unknown"))
+        is_latest = item.get("is_latest", False)
+        package_observed = evidence.get("package_observed", evidence.get("package_available", False))
+        current_artifacts = item.get("current_package_artifacts", item.get("package_artifacts", 0))
+        historical_artifacts = item.get("historical_package_artifacts", item.get("package_artifacts", 0))
         lines.append(
-            f"| {item['distribution_family']} | {platform} | `{item['version']}` | {item['channel']} | {item['lifecycle']} | {evidence.get('support', 'unknown')} | "
-            f"{evidence.get('package_available', False)} | {evidence.get('ci_verified')} | {item['documentation_status']} | {item['gpu_support_observations']} | {item['framework_support_observations']} | {item['package_artifacts']} |"
+            f"| {item['distribution_family']} | {platform} | `{item['version']}` | {item['channel']} | {availability} | {is_latest} | {evidence.get('support', 'unknown')} | "
+            f"{package_observed} | {evidence.get('ci_verified')} | {item['documentation_status']} | {item['gpu_support_observations']} | {item['framework_support_observations']} | {current_artifacts} | {historical_artifacts} |"
         )
     return "\n".join(lines).rstrip() + "\n"

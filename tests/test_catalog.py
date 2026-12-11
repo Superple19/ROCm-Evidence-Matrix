@@ -11,9 +11,9 @@ class CatalogTests(unittest.TestCase):
     def test_catalog_lists_existing_artifacts_and_dimensions(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
-            (root / "data" / "snapshots").mkdir(parents=True)
-            (root / "data" / "matrix.json").write_text(json.dumps({"schema_version": 1}), encoding="utf-8")
-            (root / "data" / "snapshots" / "stable.json").write_text(
+            (root / "data" / "therock" / "snapshots").mkdir(parents=True)
+            (root / "data" / "matrix.json").write_text(json.dumps({"schema_version": 2}), encoding="utf-8")
+            (root / "data" / "therock" / "snapshots" / "stable.json").write_text(
                 json.dumps({"schema_version": 1, "source": {"distribution_family": "therock", "platform": "linux", "channel": "stable"}}),
                 encoding="utf-8",
             )

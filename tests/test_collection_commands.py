@@ -4,9 +4,8 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from rocm_evidence_matrix.collect import collect_therock, collect_source, parse_args
-from rocm_evidence_matrix.legacy import collect_legacy_windows_sources
-from rocm_evidence_matrix.paths import LEGACY_LINUX, LEGACY_STATUS, LEGACY_WINDOWS, THEROCK_SNAPSHOTS, THEROCK_STATUS
+from rocm_evidence_matrix.collect import collect_source, collect_therock, parse_args
+from rocm_evidence_matrix.paths import THEROCK_SNAPSHOTS, THEROCK_STATUS
 from rocm_evidence_matrix.source_adapter import collection_status, run_source_adapter
 from rocm_evidence_matrix.validation import validate_collection_status
 
@@ -44,9 +43,9 @@ class CollectionCommandTests(unittest.TestCase):
 
     def test_parses_distribution_family_commands(self):
         therock = parse_args(["collect", "therock"])
-        legacy = parse_args(["collect", "legacy"])
+        extensions = parse_args(["collect", "extensions"])
         normalize_therock = parse_args(["normalize", "therock"])
-        normalize_legacy = parse_args(["normalize", "legacy"])
+        normalize_extensions = parse_args(["normalize", "extensions"])
         integrate = parse_args(["integrate"])
         render = parse_args(["render"])
         build = parse_args(["build"])
@@ -55,16 +54,15 @@ class CollectionCommandTests(unittest.TestCase):
         verify_bundle = parse_args(["verify-bundle", "dist/catalog.zip"])
 
         self.assertEqual((therock.command, therock.family), ("collect", "therock"))
-        self.assertEqual((legacy.command, legacy.family), ("collect", "legacy"))
+        self.assertEqual((extensions.command, extensions.family), ("collect", "extensions"))
         self.assertEqual((normalize_therock.command, normalize_therock.family), ("normalize", "therock"))
-        self.assertEqual((normalize_legacy.command, normalize_legacy.family), ("normalize", "legacy"))
+        self.assertEqual((normalize_extensions.command, normalize_extensions.family), ("normalize", "extensions"))
         self.assertEqual((therock.output_dir, therock.status_output), (THEROCK_SNAPSHOTS, THEROCK_STATUS))
-        self.assertEqual((legacy.legacy_output, legacy.legacy_linux_output, legacy.status_output), (LEGACY_WINDOWS, LEGACY_LINUX, LEGACY_STATUS))
         self.assertEqual(integrate.command, "integrate")
         self.assertEqual(render.command, "render")
         self.assertEqual(build.command, "build")
         self.assertEqual(check.command, "check")
-        self.assertEqual(bundle.command, "bundle")
+        self.assertEqual((bundle.command, bundle.contract_version), ("bundle", 2))
         self.assertEqual(verify_bundle.command, "verify-bundle")
 
     def test_source_failure_does_not_stop_next_adapter(self):
@@ -87,50 +85,35 @@ class CollectionCommandTests(unittest.TestCase):
         status = collection_status(
             "external",
             "2026-08-07T00:00:00Z",
-            [{
-                "source_id": "github-aiter",
-                "status": "failed",
-                "error": "pagination limit",
-                "details": {"pages_fetched": 10, "items_fetched": 1000, "max_pages": 10, "truncated": True, "reason": "pagination_limit", "source_status": "revalidated", "cache_age_seconds": 3600},
-            }],
+            [
+                {
+                    "source_id": "github-aiter",
+                    "status": "failed",
+                    "error": "pagination limit",
+                    "details": {
+                        "pages_fetched": 10,
+                        "items_fetched": 1000,
+                        "max_pages": 10,
+                        "truncated": True,
+                        "reason": "pagination_limit",
+                        "source_status": "revalidated",
+                        "cache_age_seconds": 3600,
+                    },
+                }
+            ],
         )
         validate_collection_status(status)
 
-    def test_legacy_failure_retains_previous_source_evidence(self):
-        config = {
-            "hip_sdk_release_versions": {"id": "versions", "url": "https://example.test/versions"},
-            "hip_sdk_gpu_support": [],
-            "pytorch_windows_support": [],
-            "artifact_index": {"id": "artifacts", "url": "https://example.test/artifacts/"},
-        }
-        existing = {
-            "schema_version": 1,
-            "generated_at": "2026-08-07T00:00:00Z",
-            "sources": {"versions": {"id": "versions", "url": "https://example.test/versions", "observed_at": "2026-08-07T00:00:00Z"}},
-            "hip_sdk_releases": [{"rocm_series": "6.4", "linux_support": True, "windows_support": True, "source_id": "versions"}],
-            "hip_sdk_gpu_support": [],
-            "pytorch_windows_support": [],
-            "artifact_releases": [],
-        }
-
-        def fetch(url):
-            if url.endswith("versions"):
-                raise OSError("offline")
-            return "<html></html>"
-
-        document, results = collect_legacy_windows_sources(config, fetch, existing=existing)
-
-        self.assertEqual(document["hip_sdk_releases"], existing["hip_sdk_releases"])
-        self.assertEqual([result["status"] for result in results], ["failed", "passed"])
-
     def test_therock_package_failure_does_not_block_next_snapshot(self):
         documentation = {
-            "schema_version": 1,
+            "schema_version": 2,
             "last_observed_at": "2026-08-07T00:00:00Z",
             "sources": {},
             "products": [],
-            "windows_release_support": [],
-            "therock_windows_status": [],
+            "platforms": {
+                "windows": {"release_support": [], "therock_status": []},
+                "linux": {"release_support": [], "therock_status": []},
+            },
             "framework_compatibility": [],
         }
         sources = [
@@ -177,14 +160,11 @@ class CollectionCommandTests(unittest.TestCase):
 
         with TemporaryDirectory() as directory:
             root = Path(directory)
-            archive_path = root / "legacy" / "archive" / "windows.json"
-            archive_path.parent.mkdir(parents=True)
-            archive_path.write_text("archive-sentinel", encoding="utf-8")
             args = SimpleNamespace(
                 documentation_output=root / "documentation.json",
                 sources=None,
                 output_dir=root / "snapshots",
-                history_output=root / "history.json",
+                observations_output=root / "package-observations.json",
                 status_output=root / "status.json",
                 cache_dir=root / "cache",
                 source_manifest=root / "source-manifest.json",
@@ -193,9 +173,9 @@ class CollectionCommandTests(unittest.TestCase):
                 gfx_targets=[],
             )
             config = {"documentation_sources": [], "artifact_sources": sources}
-            with patch("rocm_evidence_matrix.collect.collect_documentation_sources", return_value=(documentation, [])), patch(
-                "rocm_evidence_matrix.collect.collect_source", side_effect=package_result
-            ):
+            with patch(
+                "rocm_evidence_matrix.collect.collect_documentation_sources", return_value=(documentation, [])
+            ), patch("rocm_evidence_matrix.collect.collect_source", side_effect=package_result):
                 success = collect_therock(args, config)
 
             self.assertFalse(success)
@@ -203,7 +183,6 @@ class CollectionCommandTests(unittest.TestCase):
             self.assertTrue((root / "snapshots" / "nightly.json").exists())
             self.assertEqual(seen_sources, ["stable", "nightly"])
             self.assertFalse((root / "snapshots" / "staging.json").exists())
-            self.assertEqual(archive_path.read_text(encoding="utf-8"), "archive-sentinel")
 
 
 if __name__ == "__main__":

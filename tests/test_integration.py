@@ -8,8 +8,13 @@ class IntegrationTests(unittest.TestCase):
         documentation = {
             "sources": {"docs": {"id": "docs", "url": "https://example.test/docs", "observed_at": "2026-08-07T00:00:00Z"}},
             "products": [{"name": "Example GPU", "gfx": "gfx1201"}],
-            "windows_release_support": [{"gfx": "gfx1201", "source_id": "docs"}],
-            "therock_windows_status": [],
+            "platforms": {
+                "windows": {
+                    "release_support": [{"gfx": "gfx1201", "source_id": "docs"}],
+                    "therock_status": [],
+                },
+                "linux": {"release_support": [], "therock_status": []},
+            },
         }
         package_snapshot = {
             "last_observed_at": "2026-08-07T00:00:00Z",
@@ -26,10 +31,12 @@ class IntegrationTests(unittest.TestCase):
         matrix = build_compatibility_matrix(documentation, [package_snapshot])
         target = matrix["targets"][0]
 
-        self.assertIsNotNone(target["windows_release_support"])
-        self.assertIs(target["platforms"]["windows"]["release_support"], target["windows_release_support"])
-        self.assertFalse(target["package_channels"]["nightly"]["all_device_packages_available"])
-        self.assertIsNone(target["package_channels"]["nightly"]["torch_device_version"])
+        self.assertEqual(matrix["schema_version"], 2)
+        self.assertIsNotNone(target["platforms"]["windows"]["release_support"])
+        self.assertFalse(target["platforms"]["windows"]["package_channels"]["nightly"]["all_device_packages_available"])
+        self.assertIsNone(target["platforms"]["windows"]["package_channels"]["nightly"]["torch_device_version"])
+        self.assertNotIn("windows_release_support", target)
+        self.assertNotIn("package_channels", target)
         self.assertEqual(matrix["generated_at"], "2026-08-07T00:00:00Z")
 
     def test_rejects_snapshot_without_platform(self):
@@ -48,21 +55,25 @@ class IntegrationTests(unittest.TestCase):
         documentation = {
             "sources": {},
             "products": [{"name": "Example GPU", "gfx": "gfx1201"}],
-            "windows_release_support": [],
-            "therock_windows_status": [],
+            "platforms": {
+                "windows": {"release_support": [], "therock_status": []},
+                "linux": {"release_support": [], "therock_status": []},
+            },
         }
         snapshots = []
         for platform, source_id, rocm in (("windows", "stable", "7.14.0"), ("linux", "stable-linux", "7.2.4")):
-            snapshots.append({
-                "last_observed_at": "2026-08-07T00:00:00Z",
-                "source": {"id": source_id, "channel": "stable", "platform": platform, "url": "https://example.test/packages"},
-                "gfx_targets": [{"gfx": "gfx1201", "all_device_packages_available": True}],
-                "packages": {
-                    "rocm-sdk-device-gfx1201": [{"version": rocm}],
-                    "amd-torch-device-gfx1201": [{"version": f"2.0+rocm{rocm}"}],
-                    "amd-torchvision-device-gfx1201": [{"version": f"0.1+rocm{rocm}"}],
-                },
-            })
+            snapshots.append(
+                {
+                    "last_observed_at": "2026-08-07T00:00:00Z",
+                    "source": {"id": source_id, "channel": "stable", "platform": platform, "url": "https://example.test/packages"},
+                    "gfx_targets": [{"gfx": "gfx1201", "all_device_packages_available": True}],
+                    "packages": {
+                        "rocm-sdk-device-gfx1201": [{"version": rocm}],
+                        "amd-torch-device-gfx1201": [{"version": f"2.0+rocm{rocm}"}],
+                        "amd-torchvision-device-gfx1201": [{"version": f"0.1+rocm{rocm}"}],
+                    },
+                }
+            )
 
         target = build_compatibility_matrix(documentation, snapshots)["targets"][0]
         self.assertEqual(target["platforms"]["windows"]["package_channels"]["stable"]["rocm_device_version"], "7.14.0")

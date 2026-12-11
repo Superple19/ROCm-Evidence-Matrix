@@ -68,7 +68,7 @@ jobs:
               return value
 
           digest = hashlib.sha256()
-          paths = sorted(Path("data").rglob("*.json")) + sorted(Path("profiles").rglob("*.json"))
+          paths = sorted(Path("data").rglob("*.json"))
           for path in paths:
               digest.update(path.as_posix().encode("utf-8"))
               digest.update(json.dumps(scrub(json.loads(path.read_text(encoding="utf-8"))), sort_keys=True, separators=(",", ":")).encode("utf-8"))
@@ -119,7 +119,7 @@ jobs:
               return value
 
           digest = hashlib.sha256()
-          paths = sorted(Path("data").rglob("*.json")) + sorted(Path("profiles").rglob("*.json"))
+          paths = sorted(Path("data").rglob("*.json"))
           for path in paths:
               digest.update(path.as_posix().encode("utf-8"))
               digest.update(json.dumps(scrub(json.loads(path.read_text(encoding="utf-8"))), sort_keys=True, separators=(",", ":")).encode("utf-8"))
@@ -156,7 +156,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data docs/generated profiles
+          git add data docs/generated
           git diff --cached --quiet && exit 0
           git commit -m "data: refresh Matrix catalog"
           git push origin HEAD:main

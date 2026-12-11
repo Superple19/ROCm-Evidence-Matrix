@@ -4,7 +4,6 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from urllib.request import Request, urlopen
 
-from ...history import build_history_observations
 from ...simple_index import discover_gfx_targets, discover_packages, latest_artifacts, package_names_for_target, parse_package_artifacts
 
 
@@ -99,11 +98,4 @@ def collect_source(source, timeout=20, workers=8, requested_gfx=(), framework_co
         "gfx_targets": target_rows,
         "packages": packages,
     }
-    history = build_history_observations(
-        source,
-        gfx_targets,
-        all_packages,
-        framework_compatibility,
-        source.get("distribution_family", "therock"),
-    ) if framework_compatibility else []
-    return snapshot, history
+    return snapshot, []

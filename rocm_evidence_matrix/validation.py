@@ -671,9 +671,3 @@ def validate_v2_version_history(document):
         seen_gpu.add(key)
         if support.get("source_id") not in source_ids:
             raise ValueError(f"Invalid TheRock GPU history source: {support['version']} {support['gfx']}")
-
-
-def validate_profile(document):
-    from .profile import validate_profile as validate
-
-    return validate(document)
