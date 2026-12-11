@@ -437,7 +437,10 @@ def build_v2_catalog(root: str | Path = ".") -> dict:
                     platforms.add(container["platform"])
                 if container.get("channel"):
                     channels.add(container["channel"])
-            for record in value.get("releases", []) + value.get("packages", []):
+            records = list(value.get("releases") or ())
+            if isinstance(value.get("packages"), list):
+                records.extend(value["packages"])
+            for record in records:
                 if isinstance(record, dict):
                     if record.get("platform"):
                         platforms.add(record["platform"])
