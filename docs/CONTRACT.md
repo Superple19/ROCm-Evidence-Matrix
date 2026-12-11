@@ -1,0 +1,33 @@
+# ROCm Evidence Matrix — Data Contract & Invariants
+
+## 1. Contract Versioning Policy
+- **Additive, backward-compatible changes** (new optional fields that do not break existing required fields or artifact types) increment the individual artifact schema or remain within the current bundle contract version.
+- **Breaking schema changes** (renaming/removing required fields, changing field types such as single tag string to required tag lists, or introducing breaking artifact shapes) **MUST increment `contract_version`** (e.g., `2 -> 3`) and update `manager_compatibility.min` in the bundle manifest so older Managers fail closed cleanly.
+
+## 2. Raw Evidence Retention Policy
+- `data/observations/source-manifest.json` commits every fetched upstream URL's `sha256`, `etag`, `last_modified`, `observed_at`, and `encoding` to Git.
+- Raw response bodies are stored content-addressed under `.cache/sources/<sha256>`.
+- In CI (`catalog-publisher.yml`), `.cache/sources/` MUST be uploaded as a workflow artifact alongside the release bundle so raw upstream responses remain independently verifiable against `source-manifest.json` after the CI run ends.
+
+## 3. Collection Run Binding (`run_id`)
+- Every collection run assigns a `run_id` recorded in `data/therock/status.json`, each written snapshot (`data/therock/snapshots/<id>.json`), and links `snapshot_sha256` and `root_response_sha256`.
+- All downstream commands (`normalize`, `build`, `catalog`, `bundle`, `check`) consume `status.json` as the single source of truth for per-source `passed`/`failed` state and verify `snapshot_sha256` matches the snapshot on disk.
+
+## 4. Artifact Observation Model
+- **Dynamic Discovery**: Every package linked from a configured Simple index is collected (no hardcoded `BASE_PACKAGES` allowlist).
+- **Standard Parsing**:
+  - `wheel`: parsed via `packaging.utils.parse_wheel_filename`; preserves full multi-tag arrays (`python_tags`, `abi_tags`, `platform_tags`) plus canonical primary tags (`python_tag`, `abi_tag`, `platform_tag`) and `build_tag`.
+  - `sdist`: parsed via `packaging.utils.parse_sdist_filename`.
+  - `unparseable`: explicitly preserved with `filename`, `url`, and `parse_error` (never silently dropped).
+  - Simple Repository API attributes preserved on every artifact: `requires_python`, `yanked`, `core_metadata`, `sha256`.
+  - Non-PEP-440 versions are never silently coerced to `0+invalid`.
+
+## 5. Retention & Availability Invariants
+- **Stable (`retention: "forever"`)**: 100% live-index observation; append-only history. Previously observed `active` artifacts genuinely absent from a `passed` full-index collection become `availability: "unavailable"`. Pre-`whl-next` records remain `record_kind: "historical"`, `availability: "unknown"`.
+- **Nightly (`retention: "rolling"`)**: **100% live-index observation** (never truncated to `latest_artifacts`). Rolling applies strictly to replacing prior collection runs when the new run succeeds; on failure, prior records are preserved with `availability: "unknown"`.
+- **`availability` Semantics**:
+  - `available`: observed in latest `passed` run whose `snapshot_sha256` matches `status.json`.
+  - `unavailable`: `active` record absent from a `passed` full-index collection of its own source.
+  - `unknown`: source `failed`, status/snapshot mismatch, uncollected, or `historical` record.
+- **`is_latest`**: PEP 440 maximum among `availability == "available"` records only; display hint only, never restricts selection.
+- **Target Identifiers**: Official docs preserve `raw_target` verbatim and classify `target_kind` (`hardware_isa` vs `build_alias`).

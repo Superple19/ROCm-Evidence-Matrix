@@ -1,73 +1,33 @@
-# ROCm Evidence Matrix architecture
+# ROCm Evidence Matrix — Architecture & Data Flow
 
-ROCm Evidence Matrix separates evidence by two independent dimensions:
+## 1. Responsibility Boundary
+- **Upstream (AMD / GitHub / PyPI)**: Publishes wheels, wheel `METADATA` (`Requires-Dist`, `Provides-Extra`), and official docs.
+- **Matrix (`rocm-evidence-matrix`)**: Discovers all packages dynamically, parses with `packaging.utils`, binds raw responses + snapshots + collection status via `run_id`, normalizes observations, builds derived views, and publishes deterministic immutable bundles.
+- **Manager (`rocm-stack-manager`)**: Consumes bundles, owns application policy (ComfyUI), invokes `pip` for resolution, stages with URL/filename/SHA-256 parity, manages ownership-reverified install and verified rollback, and runs target runtime probes.
+- **`pip`**: Resolves dependencies via single `--index-url` and installs from hash-verified local wheelhouses.
 
-- `distribution_family`: `therock` or `legacy`
-- `platform`: `windows`, `linux`, `macos`, or `unknown`
-- `channel`: `stable`, `nightly`, or `staging`
-- `evidence_kind`: documentation, package, or extension
-
-Extension artifact observations may use `distribution_family=external` and
-`channel=external`; they remain outside the core ROCm release dimensions.
-
-The distribution family describes how an artifact or release is produced. The
-platform describes where the artifact or observation applies. TheRock and
-legacy both have platform-specific adapters; legacy Linux package artifacts
-remain separate from legacy Windows HIP SDK evidence.
-
-These dimensions are independent. For example, a nightly wheel is identified
-by its configured source channel, not by parsing a version string, and a
-legacy Linux package observation remains `distribution_family=legacy` with
-`platform=linux`.
-
-TheRock source configuration also records the stream host and repository
-layout separately. `stream` identifies Stable, Nightly, Staging, or Dev;
-`layout` identifies `whl-next` or `whl-multi-arch`; and `historical` marks
-disabled archive sources that may be selected explicitly for backfill. The
-layout name is not a release channel.
-
-## Data flow
-
-```text
-source adapters
-  -> cached observations (.cache/, ignored)
-  -> normalized TheRock and legacy snapshots
-  -> extension artifact snapshots and catalog (data/extensions/*.json)
-  -> integrated evidence and candidate catalog (data/*.json)
-  -> immutable catalog bundle
-  -> generated documentation (docs/generated/)
+## 2. End-to-End Data Flow
+```
+Upstream (AMD Simple Indexes, Docs, PyPI)
+  └─> 1. Raw Cache & Run State (source_cache.py, source_adapter.py)
+        outputs: .cache/sources/<sha256>, data/observations/source-manifest.json,
+                 data/therock/status.json (run_id + snapshot_sha256 + root_response_sha256)
+  └─> 2. Standard Parsing (simple_index.py, documentation.py, version_history.py)
+        uses: packaging.utils.parse_wheel_filename / parse_sdist_filename + PEP 503/592/658 attrs
+  └─> 3. Full Live Observation (sources/therock/packages.py)
+        outputs: data/therock/snapshots/*.json (100% of live Stable & Nightly indexes)
+                 data/documentation.json (raw_target + target_kind)
+  └─> 4. Normalization & History (v2.py)
+        reads: status.json <-> snapshot_sha256 binding
+        outputs: data/package-observations.json (Stable append-only; Nightly rolling historical runs only)
+  └─> 5. Derived Views (integration.py, v2.py, render.py, matrix_render.py)
+        outputs: data/matrix.json, data/version-history.json, docs/generated/*.md
+  └─> 6. Catalog & Immutable Bundle (v2.py, bundle.py, check.py)
+        outputs: data/catalog.json, dist/rocm-matrix-catalog-YYYY.MM.DD.zip
 ```
 
-Source adapters own network formats and parser fallbacks. Normalization owns
-platform, distribution, package, and GFX metadata. Integration combines independent evidence
-without promoting package availability to compatibility. Renderers only read
-normalized data and never fetch from the network.
-
-Package boundaries are exposed under `rocm_evidence_matrix/sources/` and the
-flat modules that implement the active pipeline.
-
-Documentation and matrix records expose platform evidence under `platforms`.
-The current Windows fields remain optional compatibility aliases for existing
-consumers; Linux-only and other platform-only targets omit them. New platform
-integrations must use the grouped representation.
-
-## Ownership
-
-- `config/sources.json`: upstream source declarations and platform metadata
-- `rocm_evidence_matrix/simple_index.py`: package index parsing
-- `rocm_evidence_matrix/documentation.py`: shared GPU documentation plus Windows-specific tables
-- `rocm_evidence_matrix/legacy.py` and `legacy_linux.py`: legacy platform adapters
-- `rocm_evidence_matrix/extensions.py`: optional compiled-extension artifact history
-- `rocm_evidence_matrix/extension_sources.py`: explicit PyPI, Simple API, and GitHub extension artifact adapters
-- `rocm_evidence_matrix/extension_catalog.py`: append-only extension catalog/history and human-readable rendering
-- `rocm_evidence_matrix/check.py`: offline evidence and generated-document validation
-- `rocm_evidence_matrix/profile.py`: consumer profile validation and selection policy
-- `rocm_evidence_matrix/integration.py`: evidence integration by exact GFX target
-- `schemas/`: contracts for each persisted evidence type
-- `data/`: committed normalized evidence and generated views
-- `docs/generated/`: rebuildable Markdown views
-- `profiles/`: application and extension policy profiles
-
-The public package namespace is `rocm_evidence_matrix`.
-The primary and only Matrix command is `rocm-matrix`. Candidate execution and
-local diagnostics belong to Manager.
+## 3. Architectural Guardrails
+Enforced by `tests/test_architecture.py`:
+- Zero circular dependencies across `rocm_evidence_matrix` modules.
+- Zero cross-module private (`_name`) imports.
+- No new frameworks or custom dependency solvers.
