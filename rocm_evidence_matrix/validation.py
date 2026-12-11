@@ -628,15 +628,27 @@ def validate_v2_version_history(document):
         if rel_id in seen_ids:
             raise ValueError(f"Duplicate v2 version history release: {rel_id}")
         seen_ids.add(rel_id)
-        for alias in ("windows_support", "windows_package_available", "windows_ci_verified", "lifecycle"):
+        for alias in ("windows_support", "windows_package_available", "windows_ci_verified", "lifecycle", "package_artifacts"):
             if alias in release:
                 raise ValueError(f"Contract v2 version history forbids legacy field: {alias}")
+        for ev_platform, ev_data in (release.get("platform_evidence") or {}).items():
+            if "package_available" in ev_data:
+                raise ValueError(f"Contract v2 platform_evidence forbids package_available: {rel_id} ({ev_platform})")
+        current_count = release.get("current_package_artifacts", 0)
+        if (release.get("availability") == "available") != (current_count > 0):
+            raise ValueError(f"Inconsistent availability and current_package_artifacts: {rel_id}")
+        plat_ev = (release.get("platform_evidence") or {}).get(release.get("platform")) or {}
+        if release.get("availability") == "available" and not plat_ev.get("package_observed"):
+            raise ValueError(f"Available release must have package_observed=True: {rel_id}")
         if not set(release.get("source_ids", ())).issubset(source_ids):
             raise ValueError(f"Unknown version history source: {rel_id}")
         if release.get("documentation_status") == "available" and not release.get("documentation_url"):
             raise ValueError(f"Available documentation has no URL: {rel_id}")
-        if release["distribution_family"] == "legacy" and release["record_kind"] != "historical":
-            raise ValueError(f"Legacy version history release must be historical: {rel_id}")
+        if release["distribution_family"] == "legacy":
+            if release["record_kind"] != "historical":
+                raise ValueError(f"Legacy version history release must be historical: {rel_id}")
+            if release["availability"] != "unknown":
+                raise ValueError(f"Legacy version history release must have unknown availability: {rel_id}")
         if release.get("availability") == "available":
             scope = (release["distribution_family"], release["platform"], release["channel"])
             ver = version_key(release["version"])

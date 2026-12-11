@@ -341,9 +341,21 @@ class ContractV2Tests(unittest.TestCase):
         validate_v2_version_history(v2_vh)
         by_id = {r["id"]: r for r in v2_vh["releases"]}
         self.assertEqual(by_id["therock:7.14.1"]["availability"], "unknown")
+        self.assertEqual(by_id["therock:7.14.1"]["current_package_artifacts"], 0)
+        self.assertEqual(by_id["therock:7.14.1"]["historical_package_artifacts"], 10)
+        self.assertTrue(by_id["therock:7.14.1"]["platform_evidence"]["windows"]["package_observed"])
+        self.assertNotIn("package_available", by_id["therock:7.14.1"]["platform_evidence"]["windows"])
         self.assertFalse(by_id["therock:7.14.1"]["is_latest"])
         self.assertEqual(by_id["therock:10.2"]["availability"], "available")
+        self.assertEqual(by_id["therock:10.2"]["current_package_artifacts"], 2)
+        self.assertEqual(by_id["therock:10.2"]["historical_package_artifacts"], 154)
+        self.assertTrue(by_id["therock:10.2"]["platform_evidence"]["windows"]["package_observed"])
         self.assertTrue(by_id["therock:10.2"]["is_latest"])
+
+        # Validator rejects inconsistent availability vs current_package_artifacts
+        by_id["therock:10.2"]["current_package_artifacts"] = 0
+        with self.assertRaisesRegex(ValueError, "Inconsistent availability and current_package_artifacts"):
+            validate_v2_version_history(v2_vh)
 
 
 if __name__ == "__main__":

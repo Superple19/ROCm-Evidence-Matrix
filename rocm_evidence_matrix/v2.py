@@ -446,9 +446,9 @@ def _matches_release_rocm(observed_rocm: str | None, release_version: str) -> bo
 
 
 def build_v2_version_history(version_history_v1: dict, package_observations: dict | None = None) -> dict:
-    """Project version history into Contract v2 with orthogonal availability/is_latest/record_kind."""
+    """Project version history into Contract v2 with clear current vs historical observation semantics."""
 
-    active_rocm_by_scope: dict[tuple[str, str], set[str]] = {}
+    active_artifacts_by_scope: dict[tuple[str, str], list[tuple[str, int]]] = {}
     if package_observations is not None:
         for pkg in package_observations.get("packages", ()):
             if (
@@ -457,7 +457,11 @@ def build_v2_version_history(version_history_v1: dict, package_observations: dic
                 and pkg.get("availability") == "available"
                 and pkg.get("rocm_version")
             ):
-                active_rocm_by_scope.setdefault((pkg["platform"], pkg["channel"]), set()).add(pkg["rocm_version"])
+                avail_count = sum(1 for a in pkg.get("artifacts", ()) if a.get("availability") == "available")
+                if avail_count > 0:
+                    active_artifacts_by_scope.setdefault((pkg["platform"], pkg["channel"]), []).append(
+                        (pkg["rocm_version"], avail_count)
+                    )
 
     releases = []
     for item in version_history_v1.get("releases", ()):
@@ -465,31 +469,46 @@ def build_v2_version_history(version_history_v1: dict, package_observations: dic
         platform = item["platform"]
         channel = item["channel"]
         version = item["version"]
-        platform_evidence = item.get("platform_evidence") or {}
-        plat_ev = platform_evidence.get(platform) or {}
-        pkg_avail = plat_ev.get("package_available")
-        pkg_count = item.get("package_artifacts", 0)
+        raw_platform_evidence = item.get("platform_evidence") or {}
+        historical_count = int(item.get("package_artifacts", 0))
         if family == "legacy":
+            current_count = 0
             availability = "unknown"
             record_kind = "historical"
         elif package_observations is not None:
-            observed_versions = active_rocm_by_scope.get((platform, channel), set())
-            if any(_matches_release_rocm(obs_ver, version) for obs_ver in observed_versions):
-                availability = "available"
-            elif pkg_count > 0:
-                availability = "unknown"
-            else:
-                availability = "unavailable"
+            current_count = sum(
+                count
+                for obs_rocm, count in active_artifacts_by_scope.get((platform, channel), ())
+                if _matches_release_rocm(obs_rocm, version)
+            )
+            # Latest-version-only snapshots cannot prove absence on older or legacy indexes.
+            availability = "available" if current_count > 0 else "unknown"
             record_kind = "active"
         else:
-            availability = "available" if pkg_avail else ("unknown" if pkg_count > 0 else "unavailable")
+            plat_ev = raw_platform_evidence.get(platform) or {}
+            current_count = historical_count if plat_ev.get("package_available") else 0
+            availability = "available" if current_count > 0 else "unknown"
             record_kind = "active"
+
+        v2_platform_evidence = {}
+        for ev_platform, ev_data in raw_platform_evidence.items():
+            observed = bool(ev_data.get("package_available"))
+            if ev_platform == platform and (current_count > 0 or historical_count > 0):
+                observed = True
+            v2_platform_evidence[ev_platform] = {
+                "support": ev_data.get("support", "unknown"),
+                "package_observed": observed,
+                "ci_verified": ev_data.get("ci_verified"),
+                "documentation_status": ev_data.get("documentation_status", "not_collected"),
+                "documentation_url": ev_data.get("documentation_url"),
+            }
+
         releases.append(
             {
                 "id": item["id"],
                 "distribution_family": family,
                 "platform": platform,
-                "platform_evidence": {k: dict(v) for k, v in platform_evidence.items()},
+                "platform_evidence": v2_platform_evidence,
                 "version": version,
                 "channel": channel,
                 "release_date": item.get("release_date"),
@@ -501,7 +520,8 @@ def build_v2_version_history(version_history_v1: dict, package_observations: dic
                 "source_ids": list(item.get("source_ids", ())),
                 "gpu_support_observations": item.get("gpu_support_observations", 0),
                 "framework_support_observations": item.get("framework_support_observations", 0),
-                "package_artifacts": pkg_count,
+                "current_package_artifacts": current_count,
+                "historical_package_artifacts": historical_count,
                 "first_observed_at": item["first_observed_at"],
                 "last_observed_at": item["last_observed_at"],
             }
