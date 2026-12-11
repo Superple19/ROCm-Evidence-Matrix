@@ -134,10 +134,17 @@ def _group_artifacts(source, package_name, artifacts):
     for version, version_artifacts in grouped.items():
         normalized_artifacts = []
         for artifact in version_artifacts:
-            normalized = dict(artifact)
-            normalized.setdefault("build_tag", None)
-            normalized.setdefault("requires_dist", [])
-            normalized.setdefault("sha256", None)
+            normalized = {
+                "filename": artifact["filename"],
+                "version": artifact["version"],
+                "python_tag": artifact["python_tag"],
+                "abi_tag": artifact["abi_tag"],
+                "platform_tag": artifact["platform_tag"],
+                "url": artifact["url"],
+                "build_tag": artifact.get("build_tag"),
+                "requires_dist": list(artifact.get("requires_dist") or ()),
+                "sha256": artifact.get("sha256"),
+            }
             normalized["candidate_id"] = extension_candidate_id(
                 extension,
                 version,
@@ -204,10 +211,19 @@ def _migrate_record(record):
     source_id = migrated.get("source_id", "unknown")
     artifacts = []
     for artifact in migrated.get("artifacts", ()):
-        normalized = dict(artifact)
-        normalized.setdefault("build_tag", None)
-        normalized.setdefault("requires_dist", [])
-        normalized.setdefault("sha256", None)
+        normalized = {
+            "filename": artifact["filename"],
+            "version": artifact["version"],
+            "python_tag": artifact["python_tag"],
+            "abi_tag": artifact["abi_tag"],
+            "platform_tag": artifact["platform_tag"],
+            "url": artifact["url"],
+            "build_tag": artifact.get("build_tag"),
+            "requires_dist": list(artifact.get("requires_dist") or ()),
+            "sha256": artifact.get("sha256"),
+        }
+        if artifact.get("candidate_id"):
+            normalized["candidate_id"] = artifact["candidate_id"]
         normalized.setdefault(
             "candidate_id",
             extension_candidate_id(
