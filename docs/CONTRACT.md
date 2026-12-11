@@ -7,6 +7,7 @@
 ## 2. Distribution & Raw Evidence Retention Policy
 - **Git Repository**: Tracks source code, specifications (`docs/SPECIFICATION.md`, `docs/architecture.md`, `docs/CONTRACT.md`), JSON Schemas, `config/sources.json`, CI workflows, tests, and audit scripts. Generated observation datasets (`data/`, `docs/generated/`) are **not** committed to Git (uncompressed full-index JSON exceeds GitHub's 100 MiB file limit).
 - **GitHub Releases**: Immutable `ZIP_DEFLATED` catalog bundles (`dist/rocm-matrix-catalog-YYYY.MM.DD.zip`) are published as GitHub Release assets. `catalog-publisher.yml` seeds prior Stable append-only history from the latest Release bundle before each run.
+- **First publication**: Attach the verified migration ZIP to a Release with a non-catalog tag, then dispatch the publisher with its exact `bootstrap_tag`, `bootstrap_asset`, and `bootstrap_sha256`. The workflow checks the ZIP digest and verifies that its Stable records and artifact URLs include the last Git-tracked dataset before restoring data.
 - **Raw Evidence Retention**: `data/observations/source-manifest.json` (packaged inside every Release bundle) records every fetched URL's `sha256`, `etag`, `last_modified`, `observed_at`, and `encoding`. Raw response bodies under `.cache/sources/<sha256>` are uploaded as a GitHub Actions workflow artifact alongside each published Release bundle so responses remain independently verifiable after CI completes.
 
 ## 3. Collection Run Binding (`run_id`)

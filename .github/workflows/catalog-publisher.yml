@@ -10,6 +10,15 @@ on:
         required: false
         default: true
         type: boolean
+      bootstrap_tag:
+        description: "First publication only. Release tag holding the verified migration bundle"
+        type: string
+      bootstrap_asset:
+        description: "First publication only. Exact migration bundle asset name"
+        type: string
+      bootstrap_sha256:
+        description: "First publication only. SHA-256 of the migration bundle"
+        type: string
 
 permissions:
   contents: write
@@ -40,34 +49,37 @@ jobs:
         run: uv sync --locked
 
       - name: Seed prior Stable history from latest Release bundle
+        id: seed
         shell: bash
+        env:
+          BOOTSTRAP_TAG: ${{ inputs.bootstrap_tag }}
+          BOOTSTRAP_ASSET: ${{ inputs.bootstrap_asset }}
+          BOOTSTRAP_SHA256: ${{ inputs.bootstrap_sha256 }}
         run: |
           set -euo pipefail
           mkdir -p .tmp/previous-release
-          latest_tag="$(gh release list --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("catalog-"))][0].tagName // ""')"
+          tags="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name')"
+          latest_tag="$(printf '%s\n' "$tags" | awk '/^catalog-[0-9][0-9][0-9][0-9]\.[0-9][0-9]\.[0-9][0-9]$/' | sort -r | sed -n '1p')"
+          bundle=".tmp/previous-release/catalog.zip"
+          bootstrap=false
           if [[ -z "$latest_tag" ]]; then
-            echo "No prior catalog-* Release exists (first publication); starting from empty data/."
-            exit 0
+            if [[ -z "$BOOTSTRAP_TAG" || ! "$BOOTSTRAP_ASSET" =~ ^rocm-matrix-catalog-[A-Za-z0-9._-]+\.zip$ || ! "$BOOTSTRAP_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+              echo "First publication requires a verified migration bundle (bootstrap_tag, bootstrap_asset, bootstrap_sha256)." >&2
+              exit 1
+            fi
+            gh release download --pattern "$BOOTSTRAP_ASSET" --output "$bundle" -- "$BOOTSTRAP_TAG"
+            printf '%s  %s\n' "$BOOTSTRAP_SHA256" "$bundle" | sha256sum --check --status
+            bootstrap=true
+          else
+            echo "Restoring prior Stable history from Release ${latest_tag}..."
+            gh release download "$latest_tag" --pattern "rocm-matrix-catalog-${latest_tag#catalog-}.zip" --output "$bundle"
           fi
-          echo "Restoring prior Stable history from Release ${latest_tag}..."
-          gh release download "$latest_tag" --pattern "rocm-matrix-catalog-*.zip" --dir .tmp/previous-release
-          bundle="$(ls -1 .tmp/previous-release/rocm-matrix-catalog-*.zip | head -n 1)"
-          if [[ -z "$bundle" || ! -f "$bundle" ]]; then
-            echo "ERROR: Release ${latest_tag} did not contain a rocm-matrix-catalog-*.zip asset." >&2
-            exit 1
+          seed_options=()
+          if [[ "$bootstrap" == "true" ]]; then
+            seed_options+=(--bootstrap)
           fi
-          uv run --locked rocm-matrix verify-bundle "$bundle"
-          uv run --locked python - "$bundle" <<'PY'
-          import sys, zipfile
-          from pathlib import Path
-          with zipfile.ZipFile(sys.argv[1]) as zf:
-              for name in zf.namelist():
-                  if name.startswith("data/"):
-                      target = Path(name)
-                      target.parent.mkdir(parents=True, exist_ok=True)
-                      target.write_bytes(zf.read(name))
-          print("Seeded data/ from previous release bundle:", sys.argv[1])
-          PY
+          uv run --locked python scripts/seed_catalog_history.py "$bundle" "${seed_options[@]}"
+          echo "bootstrap=$bootstrap" >> "$GITHUB_OUTPUT"
 
       - name: Capture semantic baseline
         id: baseline
@@ -157,12 +169,14 @@ jobs:
               digest.update(json.dumps(scrub(json.loads(path.read_text(encoding="utf-8"))), sort_keys=True, separators=(",", ":")).encode("utf-8"))
           current = digest.hexdigest()
           before = os.environ["BASELINE_FINGERPRINT"]
-          Path(os.environ["GITHUB_OUTPUT"]).write_text(f"changed={'true' if current != before else 'false'}\nfingerprint={current}\n", encoding="utf-8")
+          changed = current != before or os.environ["BOOTSTRAP"] == "true"
+          Path(os.environ["GITHUB_OUTPUT"]).write_text(f"changed={'true' if changed else 'false'}\nfingerprint={current}\n", encoding="utf-8")
           print(f"semantic fingerprint: {current}")
           print(f"semantic change: {current != before}")
           PY
         env:
           BASELINE_FINGERPRINT: ${{ steps.baseline.outputs.fingerprint }}
+          BOOTSTRAP: ${{ steps.seed.outputs.bootstrap }}
 
       - name: Prepare release version
         if: steps.changes.outputs.changed == 'true'

@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from rocm_evidence_matrix.bundle import BundleError, build_bundle, verify_bundle
 from rocm_evidence_matrix.catalog import write_catalog
 from rocm_evidence_matrix.integration import build_compatibility_matrix
+from scripts.seed_catalog_history import seed_history
 
 
 class BundleTests(unittest.TestCase):
@@ -81,6 +82,21 @@ class BundleTests(unittest.TestCase):
 
             self.assertEqual(first.read_bytes(), second.read_bytes())
             self.assertEqual(verify_bundle(first)["contract_version"], 2)
+
+    def test_migration_rejects_seed_dropping_stable_history_before_writing(self):
+        with TemporaryDirectory() as directory:
+            root = self._root(directory)
+            bundle = self._bundle(root, root / "bundle.zip")
+            destination = root / "restore"
+            baseline = {"packages": [{
+                "id": "historical-record", "channel": "stable",
+                "artifacts": [{"url": "https://example.test/retired.whl"}],
+            }]}
+            with self.assertRaisesRegex(ValueError, "omits Stable observations"):
+                seed_history(bundle, destination, baseline=baseline)
+            self.assertFalse(destination.exists())
+            seed_history(bundle, destination, baseline={"packages": []})
+            self.assertTrue((destination / "data/therock/status.json").is_file())
 
     def test_bundle_rejects_digest_mismatch(self):
         with TemporaryDirectory() as directory:
