@@ -22,6 +22,8 @@ dev = [
   "deptry>=0.23",
   "prek>=0.5.2,<0.6",
   "pyright>=1.1.390",
+  "pytest>=8.3",
+  "pytest-cov>=6.0",
   "ruff>=0.16",
   "vulture>=2.14",
 ]
@@ -51,13 +53,17 @@ optional_dependencies_dev_groups = ["dev"]
 DEP001 = ["torch"]
 
 [tool.uv]
-required-version = ">=0.12.10,<0.13"
+required-version = ">=0.12.10,<0.14"
 
 [project.urls]
 Repository = "https://github.com/Superple19/rocm-evidence-matrix"
 
 [project.scripts]
 rocm-matrix = "rocm_evidence_matrix.collect:main"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
 
 [tool.setuptools.packages.find]
 include = ["rocm_evidence_matrix*"]
