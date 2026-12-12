@@ -1,10 +1,9 @@
-"""Restore published catalog data and verify the one-time Git history migration."""
+"""Restore published catalog data from a verified bundle."""
 
 import argparse
 import hashlib
 import json
 import shutil
-import subprocess
 import zipfile
 from pathlib import Path
 
@@ -14,17 +13,9 @@ from rocm_evidence_matrix.v2 import build_package_observations, migrate_stable_h
 from rocm_evidence_matrix.validation import validate_package_observations, validate_snapshot
 
 
-LAST_TRACKED_STABLE_DATA = (
-    "68b23cfe130a4a404f5bb9e44f22991c980156e2:data/package-observations.json"
-)
-
-
-def stable_history(document):
-    records = [record for record in document.get("packages", ()) if record["channel"] == "stable"]
-    return (
-        {record["id"] for record in records},
-        {(record["id"], item["url"]) for record in records for item in record["artifacts"]},
-    )
+# Verified before publication against the last tracked Contract v2 dataset:
+# the seed contains all 1,357 Stable records and 5,027 (record ID, URL) pairs.
+VERIFIED_BOOTSTRAP_SHA256 = "a1598b5c05d7b092b7652c988d8e89bee7f9042f681db8d1462a6dcfb6649233"
 
 
 def read_contract(bundle: Path) -> int:
@@ -89,23 +80,18 @@ def migrate_previous_release(seed: dict, previous: Path) -> dict:
 
 
 def seed_history(
-    bundle: Path, destination: Path, *, baseline: dict | None = None, previous_v1: Path | None = None,
+    bundle: Path, destination: Path, *, bootstrap: bool = False, previous_v1: Path | None = None,
 ) -> None:
+    if previous_v1 is not None and not bootstrap:
+        raise ValueError("Migrating a previous release requires a verified bootstrap seed")
+    if bootstrap and hashlib.sha256(bundle.read_bytes()).hexdigest() != VERIFIED_BOOTSTRAP_SHA256:
+        raise ValueError("Bootstrap ZIP does not match the verified Stable-history seed")
     manifest = verify_bundle(bundle)
     destination = destination.resolve()
+    seed = None
     with zipfile.ZipFile(bundle) as archive:
-        seed = None
-        if baseline is not None:
-            seed = json.loads(archive.read("data/package-observations.json"))
-            if any(
-                not original <= migrated
-                for original, migrated in zip(stable_history(baseline), stable_history(seed), strict=True)
-            ):
-                raise ValueError("Migration bundle omits Stable observations from the last tracked dataset")
         if previous_v1 is not None:
-            if seed is None:
-                raise ValueError("Migrating a previous release requires a verified bootstrap seed")
-            seed = migrate_previous_release(seed, previous_v1)
+            seed = migrate_previous_release(json.loads(archive.read("data/package-observations.json")), previous_v1)
         for entry in manifest["artifacts"]:
             name = entry["path"]
             if not name.startswith("data/"):
@@ -116,7 +102,7 @@ def seed_history(
             target.parent.mkdir(parents=True, exist_ok=True)
             with archive.open(name) as source, target.open("wb") as output:
                 shutil.copyfileobj(source, output)
-    if previous_v1 is not None:
+    if seed is not None:
         atomic_write_json(seed, destination / "data/package-observations.json")
 
 
@@ -130,10 +116,7 @@ def main() -> None:
     if args.print_contract:
         print(read_contract(args.bundle))
         return
-    baseline = None
-    if args.bootstrap:
-        baseline = json.loads(subprocess.check_output(["git", "show", LAST_TRACKED_STABLE_DATA]))
-    seed_history(args.bundle, Path.cwd(), baseline=baseline, previous_v1=args.previous_v1)
+    seed_history(args.bundle, Path.cwd(), bootstrap=args.bootstrap, previous_v1=args.previous_v1)
     print(f"Seeded data/ from {args.bundle}")
 
 

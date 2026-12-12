@@ -4,11 +4,12 @@ import unittest
 import zipfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from rocm_evidence_matrix.bundle import BundleError, build_bundle, verify_bundle
 from rocm_evidence_matrix.catalog import write_catalog
 from rocm_evidence_matrix.integration import build_compatibility_matrix
-from scripts.seed_catalog_history import read_contract, seed_history, stable_history
+from scripts.seed_catalog_history import read_contract, seed_history
 
 
 class BundleTests(unittest.TestCase):
@@ -87,19 +88,17 @@ class BundleTests(unittest.TestCase):
             self.assertEqual(first.read_bytes(), second.read_bytes())
             self.assertEqual(verify_bundle(first)["contract_version"], 2)
 
-    def test_migration_rejects_seed_dropping_stable_history_before_writing(self):
+    def test_bootstrap_requires_the_pinned_stable_history_seed(self):
         with TemporaryDirectory() as directory:
             root = self._root(directory)
             bundle = self._bundle(root, root / "bundle.zip")
             destination = root / "restore"
-            baseline = {"packages": [{
-                "id": "historical-record", "channel": "stable",
-                "artifacts": [{"url": "https://example.test/retired.whl"}],
-            }]}
-            with self.assertRaisesRegex(ValueError, "omits Stable observations"):
-                seed_history(bundle, destination, baseline=baseline)
+            with self.assertRaisesRegex(ValueError, "does not match the verified Stable-history seed"):
+                seed_history(bundle, destination, bootstrap=True)
             self.assertFalse(destination.exists())
-            seed_history(bundle, destination, baseline={"packages": []})
+            digest = hashlib.sha256(bundle.read_bytes()).hexdigest()
+            with patch("scripts.seed_catalog_history.VERIFIED_BOOTSTRAP_SHA256", digest):
+                seed_history(bundle, destination, bootstrap=True)
             self.assertTrue((destination / "data/therock/status.json").is_file())
 
     def test_bootstrap_archives_stable_urls_from_the_previous_v1_release(self):
@@ -137,9 +136,11 @@ class BundleTests(unittest.TestCase):
             self.assertEqual(read_contract(seed), 2)
 
             destination = root / "restore"
-            seed_history(seed, destination, baseline={"packages": []}, previous_v1=previous)
+            digest = hashlib.sha256(seed.read_bytes()).hexdigest()
+            with patch("scripts.seed_catalog_history.VERIFIED_BOOTSTRAP_SHA256", digest):
+                seed_history(seed, destination, bootstrap=True, previous_v1=previous)
             document = json.loads((destination / "data/package-observations.json").read_bytes())
-            self.assertEqual({url for _, url in stable_history(document)[1]}, old_urls)
+            self.assertEqual({asset["url"] for record in document["packages"] for asset in record["artifacts"]}, old_urls)
             self.assertEqual({record["availability"] for record in document["packages"]}, {"unknown"})
             self.assertEqual({record["record_kind"] for record in document["packages"]}, {"historical"})
             write_catalog(destination)
@@ -150,8 +151,9 @@ class BundleTests(unittest.TestCase):
                 for name, content in assets.items():
                     archive.writestr(name, content + b" " if name == "data/history.json" else content)
             invalid_destination = root / "invalid"
-            with self.assertRaisesRegex(ValueError, "Previous release artifact digest mismatch"):
-                seed_history(seed, invalid_destination, baseline={"packages": []}, previous_v1=invalid)
+            with patch("scripts.seed_catalog_history.VERIFIED_BOOTSTRAP_SHA256", digest):
+                with self.assertRaisesRegex(ValueError, "Previous release artifact digest mismatch"):
+                    seed_history(seed, invalid_destination, bootstrap=True, previous_v1=invalid)
             self.assertFalse(invalid_destination.exists())
 
     def test_bundle_rejects_digest_mismatch(self):
