@@ -1,7 +1,17 @@
 import json
 import unittest
+from urllib.error import HTTPError
 
-from rocm_evidence_matrix.version_history import collect_legacy_version_history, merge_version_history, parse_documentation_branches, parse_rocm_release_history, parse_therock_releases, parse_therock_version, release_record
+from rocm_evidence_matrix.version_history import (
+    collect_legacy_version_history,
+    collect_therock_version_history,
+    merge_version_history,
+    parse_documentation_branches,
+    parse_rocm_release_history,
+    parse_therock_releases,
+    parse_therock_version,
+    release_record,
+)
 from rocm_evidence_matrix.validation import validate_version_history
 
 
@@ -257,6 +267,77 @@ class VersionHistoryTests(unittest.TestCase):
         self.assertTrue(record["platform_evidence"]["linux"]["ci_verified"])
         self.assertEqual(record["windows_support"], "unknown")
         history = merge_version_history(None, "therock", [record], [], {"source": {}}, OBSERVED_AT)
+        validate_version_history(history)
+
+    def test_collect_therock_version_history_handles_docs_404_oserror_and_current_nightly(self):
+        config = {
+            "releases": {"id": "therock-releases", "url": "https://example.test/therock/releases"},
+            "version": {"id": "therock-version", "url": "https://example.test/therock/version.json"},
+            "current_support": {"id": "therock-supported-gpus", "url": "https://example.test/therock/SUPPORTED_GPUS.md"},
+        }
+        releases_payload = json.dumps([
+            {"tag_name": "therock-10.1", "published_at": "2026-10-01T00:00:00Z"},
+            {"tag_name": "therock-10.2", "published_at": "2026-11-01T00:00:00Z"},
+            {"tag_name": "therock-10.0", "published_at": "2026-09-01T00:00:00Z"},
+        ])
+        supported_md = """
+## ROCm on Windows
+| Architecture | LLVM target | Build Passing | Sanity Tested | Release Ready |
+| --- | --- | --- | --- | --- |
+| RDNA 3 | gfx1100 | ✅ | ✅ | ✅ |
+## ROCm on Linux
+| Architecture | LLVM target | Build Passing | Sanity Tested | Release Ready |
+| --- | --- | --- | --- | --- |
+| RDNA 3 | gfx1100 | ✅ | ✅ | ✅ |
+"""
+
+        def fetch_text(url):
+            if url == config["releases"]["url"]:
+                return releases_payload
+            if url == config["version"]["url"]:
+                return '{"rocm-version": "10.4.0"}'
+            if "therock-10.1/SUPPORTED_GPUS.md" in url:
+                raise HTTPError(url, 404, "Not Found", {}, None)
+            if "therock-10.0/SUPPORTED_GPUS.md" in url:
+                raise OSError("temporary network glitch")
+            if "therock-10.2/SUPPORTED_GPUS.md" in url:
+                return supported_md
+            raise AssertionError(f"unexpected URL: {url}")
+
+        existing_prior = release_record(
+            "therock",
+            "10.3.0",
+            "2026-11-15T00:00:00Z",
+            platform="windows",
+            channel="nightly",
+            source_ids=["therock-version"],
+        )
+        existing = {
+            "schema_version": 1,
+            "generated_at": "2026-11-15T00:00:00Z",
+            "sources": {"therock-version": {"id": "therock-version", "url": config["version"]["url"]}},
+            "releases": [existing_prior],
+            "therock_gpu_support": [],
+        }
+        current_status = {
+            "windows": [{"architecture": "RDNA 3", "gfx": "gfx1100", "build_passing": True, "sanity_tested": True, "release_ready": False, "source_id": "therock-supported-gpus"}],
+            "linux": [{"architecture": "RDNA 3", "gfx": "gfx1100", "build_passing": True, "sanity_tested": True, "release_ready": True, "source_id": "therock-supported-gpus"}],
+        }
+
+        history, results = collect_therock_version_history(
+            config, fetch_text, current_status, existing=existing, observed_at=OBSERVED_AT
+        )
+        by_id = {item["id"]: item for item in history["releases"]}
+
+        self.assertEqual(by_id["therock:10.2"]["documentation_status"], "available")
+        self.assertEqual(by_id["therock:10.1"]["documentation_status"], "archive_missing")
+        self.assertEqual(by_id["therock:10.0"]["documentation_status"], "unknown")
+        self.assertIn("therock:nightly:10.4.0", by_id)
+        self.assertIn("therock:linux:nightly:10.4.0", by_id)
+        self.assertIn("therock:nightly:10.3.0", by_id)
+        status_by_id = {r["source_id"]: r["status"] for r in results}
+        self.assertEqual(status_by_id["therock-supported-gpus-10.1"], "passed")
+        self.assertEqual(status_by_id["therock-supported-gpus-10.0"], "failed")
         validate_version_history(history)
 
 
