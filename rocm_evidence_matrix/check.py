@@ -98,7 +98,7 @@ def validate_catalog(root: str | Path):
 def validate_standalone_data(root):
     root = Path(root)
     validators = (
-        ("data/observations/source-manifest.json", validate_source_manifest, "source-manifest.schema.json"),
+        ("data/observations/source-responses.json", validate_source_manifest, "source-manifest.schema.json"),
         (THEROCK_STATUS, validate_collection_status, "collection-status.schema.json"),
     )
     for relative_path, validator, schema_name in validators:
@@ -119,7 +119,7 @@ def validate_generated_documents(root):
     data = root / "data"
     matrix = read_json(data / "matrix.json")
     version_history = read_json(data / "version-history.json")
-    extension_history = read_json(data / "extension-history.json")
+    extension_history = read_json(data / "extension-version-history.json")
     extension_catalog = read_json(data / "extensions" / "catalog.json")
     snapshots = []
     for path in sorted(first_existing(root, THEROCK_SNAPSHOTS).glob("*.json")):

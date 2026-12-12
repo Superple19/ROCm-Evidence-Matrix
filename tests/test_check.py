@@ -125,9 +125,9 @@ def _build_fixture_repo(root: Path, schemas_dir: Path) -> None:
 
     ext_hist = {"schema_version": 1, "generated_at": "2026-12-11T00:00:00Z", "sources": {}, "extensions": []}
     ext_cat = {"schema_version": 1, "generated_at": "2026-12-11T00:00:00Z", "sources": {}, "extensions": []}
-    (root / "data" / "extension-history.json").write_text(json.dumps(ext_hist, indent=2) + "\n", encoding="utf-8")
+    (root / "data" / "extension-version-history.json").write_text(json.dumps(ext_hist, indent=2) + "\n", encoding="utf-8")
     (root / "data" / "extensions" / "catalog.json").write_text(json.dumps(ext_cat, indent=2) + "\n", encoding="utf-8")
-    (root / "data" / "observations" / "source-manifest.json").write_text(
+    (root / "data" / "observations" / "source-responses.json").write_text(
         json.dumps({"schema_version": 1, "generated_at": "2026-12-11T00:00:00Z", "responses": []}, indent=2) + "\n",
         encoding="utf-8",
     )
@@ -171,11 +171,11 @@ class CheckCommandTests(unittest.TestCase):
             _build_fixture_repo(root, Path(__file__).resolve().parents[1] / "schemas")
             data = root / "data"
             args = SimpleNamespace(
-                sources=["nightly"], cache_dir=root / "cache", source_manifest=data / "observations/source-manifest.json",
+                sources=["nightly"], cache_dir=root / "cache", source_manifest=data / "observations/source-responses.json",
                 output_dir=data / "therock/snapshots", status_output=data / "therock/status.json",
                 documentation_output=data / "documentation.json", observations_output=data / "package-observations.json",
                 matrix_output=data / "matrix.json", version_history_output=data / "version-history.json",
-                extension_history_output=data / "extension-history.json",
+                extension_history_output=data / "extension-version-history.json",
                 extension_catalog_output=data / "extensions/catalog.json", workers=1,
             )
             source_url = "https://nightly.repo.amd.com/rocm/whl-next/"
@@ -234,7 +234,7 @@ class CheckCommandTests(unittest.TestCase):
                 output_dir=root / "data/therock/snapshots", status_output=status_path,
                 documentation_output=root / "data/documentation.json", observations_output=obs_path,
                 matrix_output=root / "data/matrix.json", version_history_output=root / "data/version-history.json",
-                extension_history_output=root / "data/extension-history.json",
+                extension_history_output=root / "data/extension-version-history.json",
                 extension_catalog_output=root / "data/extensions/catalog.json",
             )
             with patch("rocm_evidence_matrix.collect.render_outputs"):
@@ -266,6 +266,44 @@ class CheckCommandTests(unittest.TestCase):
             root = Path(directory)
             _build_fixture_repo(root, repo_schemas)
             validate_catalog(root)
+
+    def test_build_v2_version_history_synthesizes_observed_therock_series(self):
+        repo_schemas = Path(__file__).resolve().parents[1] / "schemas"
+        obs = {
+            "schema_version": 1,
+            "generated_at": "2026-12-12T00:00:00Z",
+            "sources": {},
+            "packages": [
+                {
+                    "id": "therock:windows:nightly:torch:2.15.0a0+rocm10.3.0a20261201",
+                    "distribution_family": "therock",
+                    "platform": "windows",
+                    "channel": "nightly",
+                    "record_kind": "active",
+                    "availability": "available",
+                    "is_latest": False,
+                    "package_name": "torch",
+                    "version": "2.15.0a0+rocm10.3.0a20261201",
+                    "rocm_version": "10.3.0a20261201",
+                    "source_id": "packages-nightly-windows",
+                    "first_observed_at": "2026-12-01T00:00:00Z",
+                    "last_observed_at": "2026-12-12T00:00:00Z",
+                    "artifacts": [{"availability": "available"}],
+                },
+            ],
+        }
+        vh = build_v2_version_history(
+            {"generated_at": "2026-12-12T00:00:00Z", "sources": {}, "releases": [], "therock_gpu_support": []},
+            package_observations=obs,
+        )
+        validate_json_schema(vh, repo_schemas / "version-history-v2.schema.json")
+        self.assertEqual(len(vh["releases"]), 1)
+        rel = vh["releases"][0]
+        self.assertEqual(rel["version"], "10.3.0")
+        self.assertEqual(rel["platform"], "windows")
+        self.assertEqual(rel["channel"], "nightly")
+        self.assertEqual(rel["availability"], "available")
+        self.assertEqual(rel["current_package_artifacts"], 1)
 
 
 if __name__ == "__main__":

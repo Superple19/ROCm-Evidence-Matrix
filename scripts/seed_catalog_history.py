@@ -79,6 +79,20 @@ def migrate_previous_release(seed: dict, previous: Path) -> dict:
     return seed
 
 
+_LEGACY_SEED_RENAMES = {
+    "data/extension-history.json": "data/extension-version-history.json",
+    "data/extensions/history.json": "data/extensions/artifact-history.json",
+    "data/observations/source-manifest.json": "data/observations/source-responses.json",
+}
+_LEGACY_SEED_SKIPS = frozenset({
+    "data/therock/snapshots/stable.json",
+    "data/therock/snapshots/nightly.json",
+    "data/therock/snapshots/staging.json",
+    "data/therock/snapshots/stable-archive.json",
+    "data/therock/snapshots/nightly-archive.json",
+})
+
+
 def seed_history(
     bundle: Path, destination: Path, *, bootstrap: bool = False, previous_v1: Path | None = None,
 ) -> None:
@@ -94,9 +108,10 @@ def seed_history(
             seed = migrate_previous_release(json.loads(archive.read("data/package-observations.json")), previous_v1)
         for entry in manifest["artifacts"]:
             name = entry["path"]
-            if not name.startswith("data/"):
+            if not name.startswith("data/") or name in _LEGACY_SEED_SKIPS:
                 continue
-            target = destination / name
+            dest_name = _LEGACY_SEED_RENAMES.get(name, name)
+            target = destination / dest_name
             if not target.resolve().is_relative_to(destination):
                 raise ValueError(f"Migration target escapes its destination: {name}")
             target.parent.mkdir(parents=True, exist_ok=True)

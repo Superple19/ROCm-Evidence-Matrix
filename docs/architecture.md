@@ -10,7 +10,7 @@
 ```
 Upstream (AMD Simple Indexes, Docs, PyPI)
   └─> 1. Raw Cache & Run State (source_cache.py, source_adapter.py)
-        outputs: .cache/sources/<sha256>, data/observations/source-manifest.json,
+        outputs: .cache/sources/<sha256>, data/observations/source-responses.json,
                  data/therock/status.json (run_id + snapshot_sha256 + root_response_sha256)
   └─> 2. Standard Parsing (simple_index.py, documentation.py, version_history.py)
         uses: packaging.utils.parse_wheel_filename / parse_sdist_filename + PEP 503/592/658 attrs

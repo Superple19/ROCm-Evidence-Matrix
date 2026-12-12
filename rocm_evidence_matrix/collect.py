@@ -80,11 +80,11 @@ def add_config_path(parser):
 
 def add_cache_paths(parser):
     parser.add_argument("--cache-dir", default=".cache/sources")
-    parser.add_argument("--source-manifest", default="data/observations/source-manifest.json")
+    parser.add_argument("--source-manifest", default="data/observations/source-responses.json")
 
 
 def add_auxiliary_paths(parser):
-    parser.add_argument("--extension-history-output", default="data/extension-history.json")
+    parser.add_argument("--extension-history-output", default="data/extension-version-history.json")
     parser.add_argument("--extension-catalog-output", default=EXTENSION_CATALOG)
 
 
@@ -213,7 +213,7 @@ def write_status(family, started_at, results, path, *, run_id=None):
 def auxiliary_paths(args):
     output_dir = Path(getattr(args, "output_dir", THEROCK_SNAPSHOTS))
     default_dir = output_dir.parent
-    extension_path = getattr(args, "extension_history_output", None) or default_dir / "extension-history.json"
+    extension_path = getattr(args, "extension_history_output", None) or default_dir / "extension-version-history.json"
     return Path(extension_path)
 
 

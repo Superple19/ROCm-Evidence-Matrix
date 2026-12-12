@@ -227,13 +227,13 @@ def main(argv: list[str] | None = None) -> int:
     stable = audit_index(
         "stable",
         "https://stable.repo.amd.com/rocm/whl-next/",
-        root / "data/therock/snapshots/stable.json",
+        root / "data/therock/snapshots/stable-windows.json",
         root / "data/therock/snapshots/stable-linux.json",
     )
     nightly = audit_index(
         "nightly",
         "https://nightly.repo.amd.com/rocm/whl-next/",
-        root / "data/therock/snapshots/nightly.json",
+        root / "data/therock/snapshots/nightly-windows.json",
         root / "data/therock/snapshots/nightly-linux.json",
     )
     parity = audit_bundle_parity(root, args.bundle)

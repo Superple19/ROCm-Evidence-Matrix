@@ -488,6 +488,7 @@ def build_v2_version_history(version_history_v1: dict, package_observations: dic
     """Project version history into Contract v2 with clear current vs historical observation semantics."""
 
     active_artifacts_by_scope: dict[tuple[str, str], list[tuple[str, int]]] = {}
+    observed_series: dict[tuple[str, str, str], dict] = {}
     if package_observations is not None:
         for pkg in package_observations.get("packages", ()):
             if (
@@ -498,9 +499,31 @@ def build_v2_version_history(version_history_v1: dict, package_observations: dic
             ):
                 avail_count = sum(1 for a in pkg.get("artifacts", ()) if a.get("availability") == "available")
                 if avail_count > 0:
-                    active_artifacts_by_scope.setdefault((pkg["platform"], pkg["channel"]), []).append(
-                        (pkg["rocm_version"], avail_count)
-                    )
+                    scope = (pkg["platform"], pkg["channel"])
+                    rocm_ver = str(pkg["rocm_version"])
+                    active_artifacts_by_scope.setdefault(scope, []).append((rocm_ver, avail_count))
+                    base_match = re.match(r"(\d+(?:\.\d+){1,2})", rocm_ver)
+                    if base_match:
+                        base_ver = base_match.group(1)
+                        key = (pkg["platform"], pkg["channel"], base_ver)
+                        info = observed_series.setdefault(
+                            key,
+                            {
+                                "current_count": 0,
+                                "source_ids": set(),
+                                "first_observed_at": None,
+                                "last_observed_at": None,
+                            },
+                        )
+                        info["current_count"] += avail_count
+                        if pkg.get("source_id"):
+                            info["source_ids"].add(pkg["source_id"])
+                        first_at = pkg.get("first_observed_at")
+                        last_at = pkg.get("last_observed_at")
+                        if first_at and (info["first_observed_at"] is None or first_at < info["first_observed_at"]):
+                            info["first_observed_at"] = first_at
+                        if last_at and (info["last_observed_at"] is None or last_at > info["last_observed_at"]):
+                            info["last_observed_at"] = last_at
 
     releases = []
     for item in version_history_v1.get("releases", ()):
@@ -569,6 +592,71 @@ def build_v2_version_history(version_history_v1: dict, package_observations: dic
             }
         )
 
+    merged_sources = dict(version_history_v1.get("sources", {}))
+    obs_sources = (package_observations or {}).get("sources") or {}
+    existing_ids = {rel["id"] for rel in releases}
+    fallback_ts = version_history_v1["generated_at"]
+    for (obs_platform, obs_channel, base_ver), info in sorted(observed_series.items()):
+        if any(
+            rel["distribution_family"] == "therock"
+            and rel["platform"] == obs_platform
+            and rel["channel"] == obs_channel
+            and _matches_release_rocm(base_ver, rel["version"])
+            for rel in releases
+        ):
+            continue
+        candidate_id = f"therock:{base_ver}" if obs_platform == "windows" else f"therock:{obs_platform}:{base_ver}"
+        if candidate_id in existing_ids:
+            candidate_id = f"therock:{obs_platform}:{obs_channel}:{base_ver}"
+        existing_ids.add(candidate_id)
+        for sid in info["source_ids"]:
+            if sid not in merged_sources and sid in obs_sources:
+                merged_sources[sid] = dict(obs_sources[sid])
+        synth_source_ids = sorted(sid for sid in info["source_ids"] if sid in merged_sources)
+        synth_platform_evidence = {
+            plat: {
+                "support": "unknown",
+                "package_observed": plat == obs_platform,
+                "ci_verified": None,
+                "documentation_status": "not_collected",
+                "documentation_url": None,
+            }
+            for plat in ("linux", "windows")
+        }
+        releases.append(
+            {
+                "id": candidate_id,
+                "distribution_family": "therock",
+                "platform": obs_platform,
+                "platform_evidence": synth_platform_evidence,
+                "version": base_ver,
+                "channel": obs_channel,
+                "release_date": None,
+                "record_kind": "active",
+                "availability": "available",
+                "is_latest": False,
+                "documentation_status": "not_collected",
+                "documentation_url": None,
+                "source_ids": synth_source_ids,
+                "gpu_support_observations": 0,
+                "framework_support_observations": 0,
+                "current_package_artifacts": info["current_count"],
+                "historical_package_artifacts": 0,
+                "first_observed_at": info["first_observed_at"] or fallback_ts,
+                "last_observed_at": info["last_observed_at"] or fallback_ts,
+            }
+        )
+
+    releases.sort(
+        key=lambda item: (
+            item["distribution_family"],
+            version_key(item["version"]),
+            item["platform"],
+            item["channel"],
+            item["id"],
+        )
+    )
+
     latest: dict[tuple[str, str, str], tuple[int, Version, str]] = {}
     for rel in releases:
         if rel["availability"] != "available":
@@ -588,7 +676,7 @@ def build_v2_version_history(version_history_v1: dict, package_observations: dic
     return {
         "schema_version": 2,
         "generated_at": version_history_v1["generated_at"],
-        "sources": dict(version_history_v1.get("sources", {})),
+        "sources": {k: merged_sources[k] for k in sorted(merged_sources)},
         "releases": releases,
         "therock_gpu_support": list(version_history_v1.get("therock_gpu_support", ())),
     }
@@ -600,12 +688,12 @@ V2_ARTIFACTS = (
     ("documentation", "data/documentation.json", "schemas/documentation-snapshot-v2.schema.json"),
     ("version_history", "data/version-history.json", "schemas/version-history-v2.schema.json"),
     ("package_snapshots", "data/therock/snapshots", "schemas/package-snapshot.schema.json"),
-    ("extension_history", "data/extension-history.json", "schemas/extension-history.schema.json"),
+    ("extension_history", "data/extension-version-history.json", "schemas/extension-history.schema.json"),
     ("extension_catalog", "data/extensions/catalog.json", "schemas/extension-catalog.schema.json"),
-    ("extension_artifact_history", "data/extensions/history.json", "schemas/extension-catalog.schema.json"),
+    ("extension_artifact_history", "data/extensions/artifact-history.json", "schemas/extension-catalog.schema.json"),
     ("extension_snapshots", "data/extensions/snapshots", "schemas/extension-snapshot.schema.json"),
     ("extension_status", "data/extensions/status.json", "schemas/collection-status.schema.json"),
-    ("source_manifest", "data/observations/source-manifest.json", "schemas/source-manifest.schema.json"),
+    ("source_manifest", "data/observations/source-responses.json", "schemas/source-manifest.schema.json"),
     ("collection_status:therock", "data/therock/status.json", "schemas/collection-status.schema.json"),
 )
 
