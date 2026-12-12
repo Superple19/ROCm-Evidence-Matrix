@@ -174,7 +174,7 @@ def audit_bundle_parity(root: Path, bundle_path: Path | None) -> dict:
     obs = json.loads((root / "data/package-observations.json").read_text(encoding="utf-8"))
     snaps = [
         json.loads((root / f"data/therock/snapshots/{name}.json").read_text(encoding="utf-8"))
-        for name in ("stable", "stable-linux", "nightly", "nightly-linux")
+        for name in ("stable-windows", "stable-linux", "nightly-windows", "nightly-linux")
     ]
     snap_ids = _snapshot_artifact_identities(snaps)
     obs_ids = _observation_artifact_identities(obs)

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from rocm_evidence_matrix.bundle import verify_bundle
 from rocm_evidence_matrix.persistence import atomic_write_json
+from rocm_evidence_matrix.provenance import canonical_sha256
 from rocm_evidence_matrix.v2 import build_package_observations, migrate_stable_history_observations
 from rocm_evidence_matrix.validation import validate_package_observations, validate_snapshot
 
@@ -79,18 +80,147 @@ def migrate_previous_release(seed: dict, previous: Path) -> dict:
     return seed
 
 
+_LEGACY_WINDOWS_SOURCE_IDS = {
+    "stable": "stable-windows",
+    "nightly": "nightly-windows",
+    "staging": "staging-windows",
+    "stable-archive": "stable-archive-windows",
+    "nightly-archive": "nightly-archive-windows",
+}
+_LEGACY_PACKAGE_SOURCE_IDS = {
+    f"packages-{old}": f"packages-{new}" for old, new in _LEGACY_WINDOWS_SOURCE_IDS.items()
+}
 _LEGACY_SEED_RENAMES = {
     "data/extension-history.json": "data/extension-version-history.json",
     "data/extensions/history.json": "data/extensions/artifact-history.json",
     "data/observations/source-manifest.json": "data/observations/source-responses.json",
 }
-_LEGACY_SEED_SKIPS = frozenset({
-    "data/therock/snapshots/stable.json",
-    "data/therock/snapshots/nightly.json",
-    "data/therock/snapshots/staging.json",
-    "data/therock/snapshots/stable-archive.json",
-    "data/therock/snapshots/nightly-archive.json",
-})
+
+
+def _migrate_seeded_v2_names(destination: Path) -> None:
+    """Migrate legacy Windows source IDs in seeded v2 data so provenance stays valid."""
+
+    snapshots_dir = destination / "data/therock/snapshots"
+    migrated_snapshots: dict[str, tuple[str, str]] = {}
+    for old_id, new_id in _LEGACY_WINDOWS_SOURCE_IDS.items():
+        old_path = snapshots_dir / f"{old_id}.json"
+        new_path = snapshots_dir / f"{new_id}.json"
+        if not old_path.is_file():
+            continue
+        if new_path.is_file():
+            old_path.unlink()
+            continue
+        snapshot = json.loads(old_path.read_text(encoding="utf-8"))
+        source = snapshot.get("source")
+        if isinstance(source, dict):
+            if source.get("id") == old_id:
+                source["id"] = new_id
+            fallback = source.get("historical_fallback")
+            if fallback in _LEGACY_WINDOWS_SOURCE_IDS:
+                source["historical_fallback"] = _LEGACY_WINDOWS_SOURCE_IDS[fallback]
+        atomic_write_json(snapshot, new_path)
+        old_path.unlink()
+        rel_path = f"data/therock/snapshots/{new_id}.json"
+        migrated_snapshots[new_id] = (rel_path, canonical_sha256(new_path.read_bytes()))
+
+    status_path = destination / "data/therock/status.json"
+    if status_path.is_file():
+        status = json.loads(status_path.read_text(encoding="utf-8"))
+        changed = False
+        for entry in status.get("results", ()):
+            old_id = entry.get("source_id")
+            if old_id in _LEGACY_WINDOWS_SOURCE_IDS:
+                new_id = _LEGACY_WINDOWS_SOURCE_IDS[old_id]
+                entry["source_id"] = new_id
+                if new_id in migrated_snapshots:
+                    entry["snapshot_path"], entry["snapshot_sha256"] = migrated_snapshots[new_id]
+                elif entry.get("snapshot_path") == f"data/therock/snapshots/{old_id}.json":
+                    entry["snapshot_path"] = f"data/therock/snapshots/{new_id}.json"
+                changed = True
+        if changed:
+            atomic_write_json(status, status_path)
+
+    obs_path = destination / "data/package-observations.json"
+    if obs_path.is_file():
+        obs = json.loads(obs_path.read_text(encoding="utf-8"))
+        changed = False
+        sources = obs.get("sources")
+        if isinstance(sources, dict):
+            new_sources = {}
+            for key, value in sources.items():
+                new_key = _LEGACY_PACKAGE_SOURCE_IDS.get(key, key)
+                if new_key != key:
+                    changed = True
+                    value = dict(value)
+                    if value.get("id") == key:
+                        value["id"] = new_key
+                    short_new = new_key.removeprefix("packages-")
+                    if short_new in migrated_snapshots:
+                        value["snapshot_path"], value["snapshot_sha256"] = migrated_snapshots[short_new]
+                    elif value.get("snapshot_path") == f"data/therock/snapshots/{key.removeprefix('packages-')}.json":
+                        value["snapshot_path"] = f"data/therock/snapshots/{short_new}.json"
+                new_sources[new_key] = value
+            if changed:
+                obs["sources"] = {k: new_sources[k] for k in sorted(new_sources)}
+        for rec in obs.get("packages", ()):
+            old_sid = rec.get("source_id")
+            if old_sid in _LEGACY_PACKAGE_SOURCE_IDS:
+                rec["source_id"] = _LEGACY_PACKAGE_SOURCE_IDS[old_sid]
+                changed = True
+        if changed:
+            atomic_write_json(obs, obs_path)
+
+    vh_path = destination / "data/version-history.json"
+    if vh_path.is_file():
+        vh = json.loads(vh_path.read_text(encoding="utf-8"))
+        changed = False
+        sources = vh.get("sources")
+        if isinstance(sources, dict):
+            new_sources = {}
+            for key, value in sources.items():
+                new_key = _LEGACY_PACKAGE_SOURCE_IDS.get(key, key)
+                if new_key != key:
+                    changed = True
+                    value = dict(value)
+                    if value.get("id") == key:
+                        value["id"] = new_key
+                new_sources[new_key] = value
+            if changed:
+                vh["sources"] = {k: new_sources[k] for k in sorted(new_sources)}
+        for rel in vh.get("releases", ()):
+            sids = rel.get("source_ids")
+            if isinstance(sids, list) and any(sid in _LEGACY_PACKAGE_SOURCE_IDS for sid in sids):
+                rel["source_ids"] = sorted({_LEGACY_PACKAGE_SOURCE_IDS.get(sid, sid) for sid in sids})
+                changed = True
+        if changed:
+            atomic_write_json(vh, vh_path)
+
+    matrix_path = destination / "data/matrix.json"
+    if matrix_path.is_file():
+        matrix = json.loads(matrix_path.read_text(encoding="utf-8"))
+        changed = False
+        sources = matrix.get("sources")
+        if isinstance(sources, dict):
+            new_sources = {}
+            for key, value in sources.items():
+                new_key = _LEGACY_PACKAGE_SOURCE_IDS.get(key, key)
+                if new_key != key:
+                    changed = True
+                    value = dict(value)
+                    if value.get("id") == key.removeprefix("packages-"):
+                        value["id"] = new_key.removeprefix("packages-")
+                new_sources[new_key] = value
+            if changed:
+                matrix["sources"] = {k: new_sources[k] for k in sorted(new_sources)}
+        for target in matrix.get("targets", ()):
+            for plat in (target.get("platforms") or {}).values():
+                for ch in (plat.get("package_channels") or {}).values():
+                    old_sid = ch.get("source_id")
+                    if old_sid in _LEGACY_PACKAGE_SOURCE_IDS:
+                        ch["source_id"] = _LEGACY_PACKAGE_SOURCE_IDS[old_sid]
+                        changed = True
+        if changed:
+            atomic_write_json(matrix, matrix_path)
 
 
 def seed_history(
@@ -108,7 +238,7 @@ def seed_history(
             seed = migrate_previous_release(json.loads(archive.read("data/package-observations.json")), previous_v1)
         for entry in manifest["artifacts"]:
             name = entry["path"]
-            if not name.startswith("data/") or name in _LEGACY_SEED_SKIPS:
+            if not name.startswith("data/"):
                 continue
             dest_name = _LEGACY_SEED_RENAMES.get(name, name)
             target = destination / dest_name
@@ -119,6 +249,7 @@ def seed_history(
                 shutil.copyfileobj(source, output)
     if seed is not None:
         atomic_write_json(seed, destination / "data/package-observations.json")
+    _migrate_seeded_v2_names(destination)
 
 
 def main() -> None:

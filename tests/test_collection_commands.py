@@ -434,7 +434,7 @@ class CollectionCommandTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "data" / "therock" / "snapshots").mkdir(parents=True)
-            for name in ("stable", "stable-linux", "nightly", "nightly-linux"):
+            for name in ("stable-windows", "stable-linux", "nightly-windows", "nightly-linux"):
                 snap = {
                     "source": {"id": name},
                     "packages": {
@@ -446,7 +446,7 @@ class CollectionCommandTests(unittest.TestCase):
                             }
                         ]
                     }
-                    if name == "stable"
+                    if name == "stable-windows"
                     else {},
                 }
                 (root / "data" / "therock" / "snapshots" / f"{name}.json").write_text(json.dumps(snap), encoding="utf-8")
@@ -456,14 +456,14 @@ class CollectionCommandTests(unittest.TestCase):
                 "packages": [
                     {
                         "record_kind": "active",
-                        "source_id": "packages-stable",
+                        "source_id": "packages-stable-windows",
                         "package_name": "torch",
                         "version": "2.15.0",
                         "artifacts": [
                             {
                                 "availability": "available",
                                 "filename": "torch-2.15.0-TAMPERED.whl",
-                                "url": "https://example.test/torch-2.15.0-stable.whl",
+                                "url": "https://example.test/torch-2.15.0-stable-windows.whl",
                             }
                         ],
                     }
@@ -473,6 +473,47 @@ class CollectionCommandTests(unittest.TestCase):
             result = module.audit_bundle_parity(root, root / "nonexistent-bundle.zip")
             self.assertFalse(result["parity_ok"])
             self.assertFalse(result["bundle_ok"])
+
+    def test_seed_history_migrates_legacy_windows_source_ids_for_publication(self):
+        import importlib.util
+        import json
+        from rocm_evidence_matrix.bundle import build_bundle
+        from rocm_evidence_matrix.catalog import write_catalog
+        from tests.test_check import _build_fixture_repo
+
+        script_path = Path(__file__).resolve().parents[1] / "scripts" / "seed_catalog_history.py"
+        spec = importlib.util.spec_from_file_location("seed_catalog_history", script_path)
+        assert spec is not None and spec.loader is not None
+        seed_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(seed_mod)
+
+        repo_schemas = Path(__file__).resolve().parents[1] / "schemas"
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            legacy_repo = root / "legacy"
+            _build_fixture_repo(legacy_repo, repo_schemas)
+            bundle = build_bundle(
+                legacy_repo,
+                root / "legacy-v2.zip",
+                matrix_commit="a" * 40,
+                generated_at="2026-12-12T00:00:00Z",
+            )
+
+            seeded_repo = root / "seeded"
+            (seeded_repo / "schemas").mkdir(parents=True)
+            for schema_file in repo_schemas.glob("*.json"):
+                (seeded_repo / "schemas" / schema_file.name).write_bytes(schema_file.read_bytes())
+
+            seed_mod.seed_history(bundle, seeded_repo)
+
+            self.assertFalse((seeded_repo / "data/therock/snapshots/stable.json").exists())
+            self.assertTrue((seeded_repo / "data/therock/snapshots/stable-windows.json").is_file())
+            obs = json.loads((seeded_repo / "data/package-observations.json").read_text(encoding="utf-8"))
+            self.assertIn("packages-stable-windows", obs["sources"])
+            self.assertNotIn("packages-stable", obs["sources"])
+            self.assertEqual(obs["packages"][0]["source_id"], "packages-stable-windows")
+            # Rebuilding catalog after seeding must pass provenance validation cleanly.
+            write_catalog(seeded_repo)
 
 
 if __name__ == "__main__":
