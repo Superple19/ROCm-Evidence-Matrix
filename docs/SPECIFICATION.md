@@ -15,7 +15,7 @@
    - `SUPPORTED_GPUS.md`, `RELEASES.md`, `gpu-specs.rst`, `compatibility-matrix.html`, GitHub TheRock releases, `version.json`.
    - Raw target identifiers preserved verbatim alongside `target_kind` (`hardware_isa` vs `build_alias`).
 3. **External Extension Sources**: PyPI JSON API sources declared in `config/sources.json`.
-4. **Operational Provenance**: Collection run ID (`run_id`), raw upstream response SHA-256/ETag/Last-Modified (`source-manifest.json`), snapshot SHA-256, and per-source collection status (`status.json`).
+4. **Operational Provenance**: Collection run ID (`run_id`), raw upstream response SHA-256/ETag/Last-Modified (`source-responses.json`), snapshot SHA-256, and per-source collection status (`status.json`).
 
 ## 3. Non-Goals (Out-of-Scope)
 - Generating package compatibility combinations (Cartesian products).

@@ -479,6 +479,7 @@ class CollectionCommandTests(unittest.TestCase):
         import json
         from rocm_evidence_matrix.bundle import build_bundle
         from rocm_evidence_matrix.catalog import write_catalog
+        from rocm_evidence_matrix.collect import build_outputs
         from tests.test_check import _build_fixture_repo
 
         script_path = Path(__file__).resolve().parents[1] / "scripts" / "seed_catalog_history.py"
@@ -512,7 +513,73 @@ class CollectionCommandTests(unittest.TestCase):
             self.assertIn("packages-stable-windows", obs["sources"])
             self.assertNotIn("packages-stable", obs["sources"])
             self.assertEqual(obs["packages"][0]["source_id"], "packages-stable-windows")
-            # Rebuilding catalog after seeding must pass provenance validation cleanly.
+            write_catalog(seeded_repo)
+
+            # Follow-up collection with new -windows source ID + build + catalog must succeed end-to-end.
+            data = seeded_repo / "data"
+            new_source = {
+                "id": "stable-windows",
+                "distribution_family": "therock",
+                "channel": "stable",
+                "platform": "windows",
+                "retention": "forever",
+                "url": "https://stable.repo.amd.com/rocm/whl-next/",
+            }
+            def fake_collect(source, **kwargs):
+                return (
+                    {
+                        "schema_version": 1,
+                        "run_id": kwargs["run_id"],
+                        "root_response_sha256": "b" * 64,
+                        "last_observed_at": "2026-12-13T00:00:00Z",
+                        "source": source,
+                        "gfx_targets": [],
+                        "packages": {
+                            "torch": [
+                                {
+                                    "version": "2.15.0+rocm10.2.0",
+                                    "filename": "torch-2.15.0+rocm10.2.0-cp312-cp312-win_amd64.whl",
+                                    "url": "https://stable.repo.amd.com/rocm/whl-next/torch/torch-2.15.0%2Brocm10.2.0-cp312-cp312-win_amd64.whl",
+                                    "python_tag": "cp312",
+                                    "abi_tag": "cp312",
+                                    "platform_tag": "win_amd64",
+                                }
+                            ]
+                        },
+                    },
+                    [],
+                )
+
+            collect_args = SimpleNamespace(
+                documentation_output=data / "documentation.json",
+                sources=None,
+                output_dir=data / "therock/snapshots",
+                observations_output=data / "package-observations.json",
+                status_output=data / "therock/status.json",
+                cache_dir=seeded_repo / "cache",
+                source_manifest=data / "observations/source-responses.json",
+                timeout=1,
+                workers=1,
+                gfx_targets=[],
+            )
+            doc = json.loads((data / "documentation.json").read_text(encoding="utf-8"))
+            with patch(
+                "rocm_evidence_matrix.collect.collect_documentation_sources", return_value=(doc, [])
+            ), patch("rocm_evidence_matrix.collect.collect_source", side_effect=fake_collect):
+                self.assertTrue(collect_therock(collect_args, {"documentation_sources": [], "artifact_sources": [new_source]}))
+
+            build_args = SimpleNamespace(
+                output_dir=data / "therock/snapshots",
+                documentation_output=data / "documentation.json",
+                observations_output=data / "package-observations.json",
+                version_history_output=data / "version-history.json",
+                status_output=data / "therock/status.json",
+                matrix_output=data / "matrix.json",
+                extension_history_output=data / "extension-version-history.json",
+                extension_catalog_output=data / "extensions/catalog.json",
+            )
+            with patch("rocm_evidence_matrix.collect.render_outputs"):
+                build_outputs(build_args)
             write_catalog(seeded_repo)
 
 
