@@ -97,6 +97,34 @@ class ArchitectureGuardrailTests(unittest.TestCase):
         _, _, private_imports = _scan_imports()
         self.assertEqual(private_imports, set(ALLOWED_PRIVATE_IMPORTS))
 
+    def test_core_models_do_not_import_orchestrators(self):
+        _, edges, _ = _scan_imports()
+        core_modules = {
+            f"{PACKAGE_NAME}.{name}"
+            for name in (
+                "documentation",
+                "integration",
+                "paths",
+                "persistence",
+                "provenance",
+                "simple_index",
+                "v2",
+                "validation",
+                "version_history",
+            )
+        }
+        orchestrator_modules = {
+            f"{PACKAGE_NAME}.{name}"
+            for name in ("bundle", "catalog", "check", "cli", "collect")
+        }
+        violations = [
+            (mod, dep)
+            for mod in sorted(core_modules)
+            for dep in sorted(edges.get(mod, ()))
+            if dep in orchestrator_modules
+        ]
+        self.assertEqual(violations, [])
+
 
 if __name__ == "__main__":
     unittest.main()

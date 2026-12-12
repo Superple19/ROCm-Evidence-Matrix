@@ -493,6 +493,40 @@ class CollectionCommandTests(unittest.TestCase):
             root = Path(directory)
             legacy_repo = root / "legacy"
             _build_fixture_repo(legacy_repo, repo_schemas)
+            # Mix in a historical v1-release source to verify it is preserved untouched across migration.
+            legacy_obs_path = legacy_repo / "data/package-observations.json"
+            legacy_obs = json.loads(legacy_obs_path.read_text(encoding="utf-8"))
+            legacy_obs["sources"]["packages-stable-v1-release"] = {
+                "id": "packages-stable-v1-release",
+                "distribution_family": "therock",
+                "platform": "windows",
+                "channel": "stable",
+                "url": "https://stable.repo.amd.com/rocm/whl-next/",
+                "observed_at": "2026-12-10T00:00:00Z",
+                "collection_status": "not_collected",
+                "retention": "forever",
+            }
+            legacy_obs["packages"].append(
+                {
+                    "id": "therock:windows:stable:torch:2.14.0+rocm10.1.0:v1-release",
+                    "distribution_family": "therock",
+                    "platform": "windows",
+                    "channel": "stable",
+                    "record_kind": "historical",
+                    "availability": "unknown",
+                    "is_latest": False,
+                    "package_name": "torch",
+                    "version": "2.14.0+rocm10.1.0",
+                    "rocm_version": "10.1.0",
+                    "source_id": "packages-stable-v1-release",
+                    "first_observed_at": "2026-12-10T00:00:00Z",
+                    "last_observed_at": "2026-12-10T00:00:00Z",
+                    "observed_device_packages": {},
+                    "artifacts": [],
+                }
+            )
+            legacy_obs_path.write_text(json.dumps(legacy_obs, indent=2) + "\n", encoding="utf-8")
+            write_catalog(legacy_repo)
             bundle = build_bundle(
                 legacy_repo,
                 root / "legacy-v2.zip",
@@ -511,6 +545,8 @@ class CollectionCommandTests(unittest.TestCase):
             self.assertTrue((seeded_repo / "data/therock/snapshots/stable-windows.json").is_file())
             obs = json.loads((seeded_repo / "data/package-observations.json").read_text(encoding="utf-8"))
             self.assertIn("packages-stable-windows", obs["sources"])
+            self.assertIn("packages-stable-v1-release", obs["sources"])
+            self.assertEqual(obs["sources"]["packages-stable-v1-release"]["collection_status"], "not_collected")
             self.assertNotIn("packages-stable", obs["sources"])
             self.assertEqual(obs["packages"][0]["source_id"], "packages-stable-windows")
             write_catalog(seeded_repo)
